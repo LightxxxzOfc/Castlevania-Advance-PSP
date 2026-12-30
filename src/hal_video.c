@@ -132,10 +132,10 @@ static void draw_game_card(int game_idx, int center_x, int center_y, int w, int 
     sceGuTexMode(GU_PSM_5551, 0, 0, 0);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-    sceGuTexImage(0, 256, 256, 256, get_card_tex(game_idx));
+    sceGuTexImage(0, 512, 512, 512, get_card_tex(game_idx));
     TexVertex* v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
     v[0].u = 0; v[0].v = 0; v[0].x = x0; v[0].y = y0; v[0].z = 0;
-    v[1].u = 256; v[1].v = 256; v[1].x = x0 + w; v[1].y = y0 + h; v[1].z = 0;
+    v[1].u = 512; v[1].v = 512; v[1].x = x0 + w; v[1].y = y0 + h; v[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
     if (!is_center) {
         sceGuEnable(GU_BLEND);
@@ -145,7 +145,7 @@ static void draw_game_card(int game_idx, int center_x, int center_y, int w, int 
 }
 
 void hal_video_init(void) {
-    sceKernelDcacheWritebackInvalidateAll();
+    sceKernelDcacheWritebackRange(tex_buffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
     sceGuInit();
     sceGuStart(GU_DIRECT, gu_list);
     sceGuDrawBuffer(GU_PSM_5551, (void*)0, PSP_BUF_WIDTH);
@@ -183,7 +183,6 @@ void hal_video_render_warning(float alpha) {
     sceGuDisable(GU_BLEND);
     sceGuFinish();
     sceGuSync(0, 0);
-    sceDisplayWaitVblankStart();
     sceGuSwapBuffers();
 }
 
@@ -210,7 +209,6 @@ void hal_video_render_fan_disclaimer(float alpha) {
     sceGuDisable(GU_BLEND);
     sceGuFinish();
     sceGuSync(0, 0);
-    sceDisplayWaitVblankStart();
     sceGuSwapBuffers();
 }
 
@@ -236,7 +234,7 @@ static void load_title_frame(int idx) {
         SceOff off = (SceOff)idx * (512 * 272 * 2);
         sceIoLseek(title_anim_fd, off, PSP_SEEK_SET);
         sceIoRead(title_anim_fd, title_frame_buf, 512 * 272 * 2);
-        sceKernelDcacheWritebackInvalidateAll();
+        sceKernelDcacheWritebackRange(tex_buffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
         title_loaded_idx = idx;
     }
 }
@@ -247,12 +245,12 @@ void hal_video_render_title(int timer) {
     sceGuClear(GU_COLOR_BUFFER_BIT);
     sceGuDisable(GU_ALPHA_TEST);
 
-    int anim_end = (TITLE_FRAME_COUNT - 2) * 4;
+    int anim_end = (TITLE_FRAME_COUNT - 2) * 2;
     int frame_idx = TITLE_FRAME_COUNT - 1;
     if (timer < anim_end) {
-        frame_idx = timer / 4;
+        frame_idx = timer / 2;
     } else {
-        frame_idx = (((timer - anim_end) / 26) % 2 == 0) ? (TITLE_FRAME_COUNT - 1) : (TITLE_FRAME_COUNT - 2);
+        frame_idx = (((timer - anim_end) / 24) % 2 == 0) ? (TITLE_FRAME_COUNT - 1) : (TITLE_FRAME_COUNT - 2);
     }
 
     load_title_frame(frame_idx);
@@ -277,7 +275,6 @@ void hal_video_render_title(int timer) {
 
     sceGuFinish();
     sceGuSync(0, 0);
-    sceDisplayWaitVblankStart();
     sceGuSwapBuffers();
 }
 
@@ -345,7 +342,6 @@ void hal_video_render_menu(int selected_game, float slide_offset, int widescreen
     sceGuDisable(GU_BLEND);
     sceGuFinish();
     sceGuSync(0, 0);
-    sceDisplayWaitVblankStart();
     sceGuSwapBuffers();
 }
 
@@ -375,11 +371,42 @@ void hal_video_draw_achievement(const char* title, const char* desc) {
     sceGuSync(0, 0);
 }
 
+void hal_video_render_pause_prompt(int selected_yes) {
+    sceGuStart(GU_DIRECT, gu_list);
+    sceGuEnable(GU_BLEND);
+    sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+
+    // Fundo escuro semi-transparente congelando a tela atual do jogo
+    gu_draw_rect(0, 0, 480, 272, 0x9905050A);
+
+    // Caixa gotica centralizada
+    gu_draw_rect(76, 86, 328, 100, 0xF0141020);
+    gu_draw_rect(76, 86, 328, 2, 0xFF66CCFF);
+    gu_draw_rect(76, 184, 328, 2, 0xFF66CCFF);
+    gu_draw_rect(76, 86, 2, 100, 0xFF66CCFF);
+    gu_draw_rect(402, 86, 2, 100, 0xFF66CCFF);
+
+    gu_draw_text_centered(104, "Deseja voltar para a selecao de jogos?", 0xFFFFFFFF, 1, 1);
+
+    // Botao SIM
+    gu_draw_rect(132, 134, 88, 26, selected_yes ? 0xFFCC3377 : 0xFF282236);
+    gu_draw_text(164, 143, "Sim", selected_yes ? 0xFFFFFFFF : 0xFFAAAAAA);
+
+    // Botao NAO
+    gu_draw_rect(260, 134, 88, 26, !selected_yes ? 0xFFCC3377 : 0xFF282236);
+    gu_draw_text(292, 143, "Nao", !selected_yes ? 0xFFFFFFFF : 0xFFAAAAAA);
+
+    sceGuDisable(GU_BLEND);
+    sceGuFinish();
+    sceGuSync(0, 0);
+    sceGuSwapBuffers();
+}
+
 void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     for (int y = 0; y < GBA_HEIGHT; y++) {
         memcpy(&tex_buffer[y * 256], &gba_framebuffer[y * GBA_WIDTH], GBA_WIDTH * sizeof(uint16_t));
     }
-    sceKernelDcacheWritebackInvalidateAll();
+    sceKernelDcacheWritebackRange(tex_buffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
     sceGuStart(GU_DIRECT, gu_list);
     sceGuClearColor(0xFF000000);
     sceGuClear(GU_COLOR_BUFFER_BIT);
@@ -399,7 +426,6 @@ void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, vertices);
     sceGuFinish();
     sceGuSync(0, 0);
-    sceDisplayWaitVblankStart();
     sceGuSwapBuffers();
 }
 

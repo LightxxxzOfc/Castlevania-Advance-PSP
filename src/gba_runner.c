@@ -207,16 +207,45 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     uint16_t last_keys = 0xFFFF;
     keys_now = 0;
 
+    int paused = 0;
+    int pause_yes = 1;
+
     while (*app_running) {
-        retro_run();
-        uint16_t just = keys_now & ~last_keys;
-        last_keys = keys_now;
-        if (just & PSP_EXTRA_MENU) break;
-        if (just & GBA_KEY_SELECT) {
-            *widescreen_flag = !(*widescreen_flag);
-            current_widescreen = *widescreen_flag;
+        if (!paused) {
+            retro_run();
+            uint16_t just = keys_now & ~last_keys;
+            last_keys = keys_now;
+
+            if ((keys_now & GBA_KEY_START) && (keys_now & GBA_KEY_SELECT) &&
+                (just & (GBA_KEY_START | GBA_KEY_SELECT))) {
+                paused = 1;
+                pause_yes = 1;
+                continue;
+            }
+            if (++save_counter >= 600) { save_sram(game); save_counter = 0; }
+        } else {
+            uint16_t k = hal_input_poll();
+            uint16_t just = k & ~last_keys;
+            last_keys = k;
+
+            if (just & (GBA_KEY_LEFT | GBA_KEY_RIGHT)) {
+                pause_yes = !pause_yes;
+            }
+            if (just & (GBA_KEY_B | PSP_EXTRA_QUICK_R)) {
+                paused = 0;
+                continue;
+            }
+            if (just & GBA_KEY_A) {
+                if (pause_yes) {
+                    save_sram(game);
+                    break;
+                } else {
+                    paused = 0;
+                    continue;
+                }
+            }
+            hal_video_render_pause_prompt(pause_yes);
         }
-        if (++save_counter >= 600) { save_sram(game); save_counter = 0; }
     }
 
     save_sram(game);

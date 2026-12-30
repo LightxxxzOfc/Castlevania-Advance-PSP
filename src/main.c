@@ -9,6 +9,7 @@
 #include "rom_loader.h"
 #include "menu_bgm.h"
 #include "gba_runner.h"
+#include "psp_sys_save.h"
 
 PSP_MODULE_INFO("CastlevaniaAdv", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
@@ -55,7 +56,8 @@ int main(int argc, char *argv[]) {
     menu_bgm_init();
 
     int screen_state = SCREEN_WARNING, state_timer = 0;
-    int selected_game = GAME_COTM, widescreen = 0;
+    int selected_game = GAME_COTM;
+    int widescreen = psp_sys_save_load_widescreen();
     float slide_offset = 0.0f;
     char status_msg[51] = "";
     unsigned long long title_t0 = 0;
@@ -101,6 +103,7 @@ int main(int argc, char *argv[]) {
             if (pressed & GBA_KEY_SELECT) {
                 menu_bgm_play_sfx(1);
                 widescreen = !widescreen;
+                psp_sys_save_write_widescreen(widescreen);
             }
             if (pressed & (GBA_KEY_B | PSP_EXTRA_QUICK_R)) {
                 menu_bgm_play_sfx(1);
