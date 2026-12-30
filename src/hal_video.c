@@ -91,12 +91,16 @@ static void draw_game_card(int game_idx, int center_x, int center_y, int w, int 
     int x0 = center_x - (w / 2);
     int y0 = center_y - (h / 2);
 
-    unsigned int border_col = is_center ? 0xFFD8D8E8 : 0xFF666677;
+    sceGuDisable(GU_BLEND);
+    sceGuDisable(GU_ALPHA_TEST);
+
+    // Moldura prateada/gótica ao redor do card
+    unsigned int border_col = is_center ? 0xFFE0E0F0 : 0xFF666677;
     gu_draw_rect(x0 - 3, y0 - 3, w + 6, h + 6, border_col);
     gu_draw_rect(x0 - 1, y0 - 1, w + 2, h + 2, 0xFF151520);
 
+    // Arte do jogo (com GU_BLEND desligado para 100% de opacidade!)
     sceGuEnable(GU_TEXTURE_2D);
-    sceGuDisable(GU_ALPHA_TEST);
     sceGuTexMode(GU_PSM_5551, 0, 0, 0);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     sceGuTexImage(0, 256, 256, 256, get_card_tex(game_idx));
@@ -106,8 +110,11 @@ static void draw_game_card(int game_idx, int center_x, int center_y, int w, int 
     v[1].u = 256; v[1].v = 256; v[1].x = x0 + w; v[1].y = y0 + h; v[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
 
+    // Sombra escura apenas nos cards laterais
     if (!is_center) {
-        gu_draw_rect(x0, y0, w, h, 0x88050510);
+        sceGuEnable(GU_BLEND);
+        gu_draw_rect(x0, y0, w, h, 0x99050510);
+        sceGuDisable(GU_BLEND);
     }
 }
 
@@ -144,16 +151,16 @@ void hal_video_render_menu(int selected_game, float slide_offset, int widescreen
     sceGuClearColor(0xFF140808);
     sceGuClear(GU_COLOR_BUFFER_BIT);
 
-    sceGuEnable(GU_BLEND);
+    sceGuDisable(GU_BLEND);
+    sceGuDisable(GU_ALPHA_TEST);
 
     // Fundo + Linha roxa neon horizontal
     gu_draw_rect(0, 0, 480, 272, 0xFF160B0C);
     gu_draw_rect(0, 178, 480, 3, 0xFFCC3399);
-    gu_draw_rect(0, 181, 480, 2, 0x66881166);
 
     int shift = (int)(slide_offset * 290.0f);
 
-    // Cards do carrossel (Esquerda, Centro, Direita)
+    // 1. Cards do carrossel (Esquerda, Centro, Direita)
     for (int rel = -2; rel <= 2; rel++) {
         int cx = 240 + (rel * 290) + shift;
         if (cx < -160 || cx > 640) continue;
@@ -167,28 +174,29 @@ void hal_video_render_menu(int selected_game, float slide_offset, int widescreen
         draw_game_card(selected_game + rel, cx, 98, w, h, is_center);
     }
 
-    // Logo oficial transparente alinhado na base do card em destaque
+    // 2. Logo oficial recortado com transparência (Alpha Test) alinhado na base do card
     int logo_cx = 240 + shift;
+    sceGuDisable(GU_BLEND);
     sceGuEnable(GU_ALPHA_TEST);
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
     sceGuTexImage(0, 256, 128, 256, get_logo_tex(selected_game));
     TexVertex* lg_v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
-    lg_v[0].u = 0;   lg_v[0].v = 0;   lg_v[0].x = logo_cx - 128; lg_v[0].y = 114; lg_v[0].z = 0;
-    lg_v[1].u = 256; lg_v[1].v = 128; lg_v[1].x = logo_cx + 128; lg_v[1].y = 242; lg_v[1].z = 0;
+    lg_v[0].u = 0;   lg_v[0].v = 0;   lg_v[0].x = logo_cx - 128; lg_v[0].y = 118; lg_v[0].z = 0;
+    lg_v[1].u = 256; lg_v[1].v = 128; lg_v[1].x = logo_cx + 128; lg_v[1].y = 246; lg_v[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, lg_v);
     sceGuDisable(GU_ALPHA_TEST);
 
-    // Setas laterais
+    // 3. Setas laterais
     gu_draw_arrow(36, 98, -1);
     gu_draw_arrow(444, 98, 1);
 
-    // Barra superior
+    // 4. Barras superior e inferior
+    sceGuEnable(GU_BLEND);
     gu_draw_rect(0, 0, 480, 18, 0xAA000000);
     gu_draw_text(14, 5, "CASTLEVANIA ADVANCE COLLECTION", 0xFFDDDDFF);
     gu_draw_text(388, 5, "[PT-BR]", 0xFF00FF88);
 
-    // Barra inferior
     gu_draw_rect(0, 252, 480, 20, 0xCC000000);
     gu_draw_text(14, 258, "[< / >] Trocar Jogo   [X] Iniciar   [SELECT] Tela:", 0xFFCCCCCC);
     gu_draw_text(422, 258, widescreen ? "16:9" : "3:2", 0xFF00FF88);

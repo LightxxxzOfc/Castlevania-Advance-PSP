@@ -30,32 +30,44 @@ with open("src/assets/backgrounds.h", "w") as out:
 with open("src/assets/logos.h", "w") as out:
     out.write("#ifndef LOGOS_H\n#define LOGOS_H\n\n#include <stdint.h>\n\n")
     for name, path, mode in logos:
-        # Redimensiona proporcionalmente para caber dentro de 208x76 centralizado em textura 256x128
-        src = Image.open(path).convert("RGBA")
-        src.thumbnail((204, 74), Image.Resampling.LANCZOS)
+        # 1. Remove o fundo na imagem original ANTES de redimensionar
+        raw = Image.open(path).convert("RGBA")
+        w, h = raw.size
+        px = raw.load()
+        for y in range(h):
+            for x in range(w):
+                r, g, b, a = px[x, y]
+                if mode == "white":
+                    # Qualquer pixel esbranquiçado/acinzentado claro vira transparente
+                    if r > 185 and g > 185 and b > 185 and max(r,g,b) - min(r,g,b) < 35:
+                        px[x, y] = (0, 0, 0, 0)
+                else:
+                    # Qualquer pixel preto/cinza escuro vira transparente no Aria of Sorrow
+                    if r < 55 and g < 55 and b < 55:
+                        px[x, y] = (0, 0, 0, 0)
+
+        # 2. Recorta a caixa exata onde existe desenho (tira bordas vazias)
+        bbox = raw.getbbox()
+        if bbox:
+            raw = raw.crop(bbox)
+
+        # 3. Redimensiona grande e legível (até 238x96) dentro da textura 256x128
+        raw.thumbnail((238, 96), Image.Resampling.NEAREST)
         canvas = Image.new("RGBA", (256, 128), (0, 0, 0, 0))
-        ox = (256 - src.width) // 2
-        oy = (128 - src.height) // 2
-        canvas.paste(src, (ox, oy))
+        ox = (256 - raw.width) // 2
+        oy = (128 - raw.height) // 2
+        canvas.paste(raw, (ox, oy))
 
         out.write(f"static const uint16_t __attribute__((aligned(64))) {name}_tex[256 * 128] = {{\n")
         for y in range(128):
             row = []
             for x in range(256):
                 r, g, b, a = canvas.getpixel((x, y))
-                if a < 128:
-                    alpha = 0
-                elif mode == "white":
-                    # Remove branco e cinza muito claro de compressão JPEG, mantendo o azul/roxo do Harmony
-                    is_near_white = (r > 215 and g > 215 and b > 215) and (abs(r-g) < 18 and abs(g-b) < 18)
-                    alpha = 0 if is_near_white else 1
-                else:
-                    # Remove fundo preto do Aria of Sorrow mantendo o brilho vermelho/amarelo
-                    alpha = 0 if (r < 32 and g < 32 and b < 32) else 1
+                alpha = 1 if a > 128 else 0
                 val = (alpha << 15) | ((b >> 3) << 10) | ((g >> 3) << 5) | (r >> 3)
                 row.append(f"0x{val:04X}")
             out.write("    " + ",".join(row) + ",\n")
         out.write("};\n\n")
     out.write("#endif\n")
 
-print("Assets corrigidos e alinhados com sucesso!")
+print("Cards e Logos recortados sem fundo gerados com sucesso!")
