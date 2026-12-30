@@ -11,7 +11,7 @@
 
 PSP_MODULE_INFO("CastlevaniaAdv", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
-PSP_HEAP_SIZE_KB(22528);
+PSP_HEAP_SIZE_KB(18432);
 PSP_MAIN_THREAD_STACK_SIZE_KB(512);
 
 static volatile int running = 1;
@@ -106,7 +106,7 @@ int main(int argc, char *argv[]) {
             if (pressed & (GBA_KEY_B | PSP_EXTRA_QUICK_R)) {
                 menu_bgm_play_sfx(1);
                 screen_state = SCREEN_TITLE;
-                state_timer = 240;
+                state_timer = 150;
                 menu_bgm_set_game(3);
             }
             if (pressed & GBA_KEY_A) {
