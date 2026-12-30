@@ -3,8 +3,9 @@
 #include <stdio.h>
 #include <string.h>
 
-uint8_t __attribute__((aligned(64))) gba_rom_buffer[MAX_GBA_ROM_SIZE];
+uint8_t* gba_rom_buffer = NULL;
 size_t gba_rom_loaded_size = 0;
+static SceUID rom_mem_id = -1;
 
 static const char* exact_titles[GAME_COUNT] = {
     "Castlevania: Circle of the Moon",
@@ -24,6 +25,23 @@ static const char* save_rel_paths[GAME_COUNT] = {
     "saves/aos.sav"
 };
 
+int rom_loader_init(void) {
+    if (gba_rom_buffer != NULL) return 0;
+    // Reserva 16 MB na User Partition (Partição 2) sem inflar o tamanho do EBOOT.PBP
+    rom_mem_id = sceKernelAllocPartitionMemory(2, "GBA_ROM_BUF", PSP_SMEM_Low, MAX_GBA_ROM_SIZE, NULL);
+    if (rom_mem_id < 0) return -1;
+    gba_rom_buffer = (uint8_t*)sceKernelGetBlockHeadAddr(rom_mem_id);
+    return 0;
+}
+
+void rom_loader_shutdown(void) {
+    if (rom_mem_id >= 0) {
+        sceKernelFreePartitionMemory(rom_mem_id);
+        rom_mem_id = -1;
+        gba_rom_buffer = NULL;
+    }
+}
+
 const char* rom_loader_get_title(GameIndex game) {
     if (game < 0 || game >= GAME_COUNT) return "Desconhecido";
     return exact_titles[game];
@@ -36,13 +54,16 @@ const char* rom_loader_get_save_path(GameIndex game) {
 
 int rom_loader_load(GameIndex game, char* status_msg, size_t msg_len) {
     if (game < 0 || game >= GAME_COUNT) return -1;
+    if (!gba_rom_buffer && rom_loader_init() < 0) {
+        snprintf(status_msg, msg_len, "Erro: Memoria RAM insuficiente (16 MB).");
+        return -4;
+    }
 
-    // Garante que a pasta saves exista tanto em ms0:/ quanto em ef0:/ (PSP Go)
     sceIoMkdir("saves", 0777);
 
     SceUID fd = sceIoOpen(rom_rel_paths[game], PSP_O_RDONLY, 0777);
     if (fd < 0) {
-        snprintf(status_msg, msg_len, "Erro: Arquivo '%s' nao encontrado!", rom_rel_paths[game]);
+        snprintf(status_msg, msg_len, "Erro: '%s' nao encontrado!", rom_rel_paths[game]);
         return -1;
     }
 
@@ -51,7 +72,7 @@ int rom_loader_load(GameIndex game, char* status_msg, size_t msg_len) {
 
     if (size <= 0 || size > MAX_GBA_ROM_SIZE) {
         sceIoClose(fd);
-        snprintf(status_msg, msg_len, "Erro: Tamanho de ROM invalido (%d bytes).", (int)size);
+        snprintf(status_msg, msg_len, "Erro: Tamanho invalido (%d bytes).", (int)size);
         return -2;
     }
 
@@ -59,12 +80,12 @@ int rom_loader_load(GameIndex game, char* status_msg, size_t msg_len) {
     sceIoClose(fd);
 
     if (bytes_read != (int)size) {
-        snprintf(status_msg, msg_len, "Erro de leitura na ROM (%d/%d bytes).", bytes_read, (int)size);
+        snprintf(status_msg, msg_len, "Erro de leitura (%d/%d).", bytes_read, (int)size);
         return -3;
     }
 
     gba_rom_loaded_size = (size_t)bytes_read;
-    snprintf(status_msg, msg_len, "OK! %s carregado (%d MB PT-BR).",
+    snprintf(status_msg, msg_len, "OK! %s (%d MB PT-BR)",
              exact_titles[game], (int)(gba_rom_loaded_size / (1024 * 1024)));
     return 0;
 }
