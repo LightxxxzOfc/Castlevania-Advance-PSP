@@ -167,12 +167,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     core_error[0] = 0;
     alloc_failed = 0;
 
-    void* probe = memalign(64, GBA_ROM_CAPACITY);
-    if (!probe) {
-        snprintf(msg, msg_len, "Erro: RAM insuficiente para a ROM (16MB)");
-        return -1;
-    }
-    free(probe);
+    (void)0;
 
     retro_set_environment(on_environment);
     retro_set_video_refresh(on_video_refresh);
