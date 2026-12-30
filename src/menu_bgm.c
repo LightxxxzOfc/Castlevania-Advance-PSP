@@ -21,11 +21,23 @@ static const char* theme_paths[3] = {
 
 static int16_t __attribute__((aligned(64))) mix_buf[2][BGM_SAMPLES * 2];
 
-static int bgm_worker_thread(SceSize args, void* argp) {
-    int ch = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, BGM_SAMPLES, PSP_AUDIO_FORMAT_STEREO);
-    if (ch < 0) return 0;
+static SceOff find_wav_data_offset(SceUID fd) {
+    uint8_t hdr[512];
+    sceIoLseek(fd, 0, PSP_SEEK_SET);
+    int n = sceIoRead(fd, hdr, sizeof(hdr));
+    for (int i = 12; i + 8 < n; i++) {
+        if (hdr[i] == 'd' && hdr[i+1] == 'a' && hdr[i+2] == 't' && hdr[i+3] == 'a') {
+            return (SceOff)(i + 8);
+        }
+    }
+    return 44;
+}
 
+static int bgm_worker_thread(SceSize args, void* argp) {
+    (void)args; (void)argp;
+    int ch = -1;
     SceUID fd = -1;
+    SceOff data_offset = 44;
     uint32_t samples_played = 0;
     float volume = 0.0f;
     int buf_idx = 0;
@@ -33,16 +45,24 @@ static int bgm_worker_thread(SceSize args, void* argp) {
     while (bgm_running) {
         if (!bgm_active) {
             if (fd >= 0) { sceIoClose(fd); fd = -1; }
+            if (ch >= 0) { sceAudioChRelease(ch); ch = -1; }
             current_game = -1;
             volume = 0.0f;
             sceKernelDelayThread(30000);
             continue;
         }
 
-        // Se trocou de jogo no carrossel, faz fade-out rápido antes de abrir a nova faixa
+        if (ch < 0) {
+            ch = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, BGM_SAMPLES, PSP_AUDIO_FORMAT_STEREO);
+            if (ch < 0) {
+                sceKernelDelayThread(30000);
+                continue;
+            }
+        }
+
         if (current_game != target_game) {
-            if (fd >= 0 && volume > 0.02f) {
-                volume -= 0.12f; // Fade-out suave em ~0.2s
+            if (fd >= 0 && volume > 0.05f) {
+                volume -= 0.15f;
                 if (volume < 0.0f) volume = 0.0f;
             } else {
                 if (fd >= 0) { sceIoClose(fd); fd = -1; }
@@ -51,24 +71,22 @@ static int bgm_worker_thread(SceSize args, void* argp) {
                 volume = 0.0f;
                 if (current_game >= 0 && current_game < 3) {
                     fd = sceIoOpen(theme_paths[current_game], PSP_O_RDONLY, 0777);
-                    if (fd >= 0) sceIoLseek(fd, 44, PSP_SEEK_SET); // Pula cabeçalho WAV
+                    if (fd >= 0) {
+                        data_offset = find_wav_data_offset(fd);
+                        sceIoLseek(fd, data_offset, PSP_SEEK_SET);
+                    }
                 }
             }
         } else {
-            // Controle de envelope nos 30 segundos (Fade-in no início, Fade-out nos últimos 1.5s)
             if (samples_played >= MAX_SAMPLES_30S) {
-                // Reinicia suavemente do zero
-                if (fd >= 0) sceIoLseek(fd, 44, PSP_SEEK_SET);
+                if (fd >= 0) sceIoLseek(fd, data_offset, PSP_SEEK_SET);
                 samples_played = 0;
                 volume = 0.0f;
             } else if (samples_played > (MAX_SAMPLES_30S - 66150)) {
-                // Últimos 1.5s: fade-out gradual
                 float rem = (float)(MAX_SAMPLES_30S - samples_played) / 66150.0f;
-                if (rem < 0.0f) rem = 0.0f;
-                volume = rem;
+                volume = (rem < 0.0f) ? 0.0f : rem;
             } else if (volume < 1.0f) {
-                // Fade-in suave no início da faixa
-                volume += 0.05f;
+                volume += 0.08f;
                 if (volume > 1.0f) volume = 1.0f;
             }
         }
@@ -80,15 +98,13 @@ static int bgm_worker_thread(SceSize args, void* argp) {
             int bytes_needed = BGM_SAMPLES * 2 * sizeof(int16_t);
             int r = sceIoRead(fd, out, bytes_needed);
             if (r < bytes_needed) {
-                // Se o arquivo WAV for menor que 30s, volta ao início sem estalo
-                sceIoLseek(fd, 44, PSP_SEEK_SET);
+                sceIoLseek(fd, data_offset, PSP_SEEK_SET);
                 samples_played = 0;
                 volume = 0.0f;
             } else {
                 samples_played += BGM_SAMPLES;
             }
 
-            // Aplica o ganho suave (Fade-In / Fade-Out)
             int ivol = (int)(volume * 256.0f);
             for (int i = 0; i < BGM_SAMPLES * 2; i++) {
                 out[i] = (int16_t)((out[i] * ivol) >> 8);
@@ -100,14 +116,14 @@ static int bgm_worker_thread(SceSize args, void* argp) {
     }
 
     if (fd >= 0) sceIoClose(fd);
-    sceAudioChRelease(ch);
+    if (ch >= 0) sceAudioChRelease(ch);
     return 0;
 }
 
 void menu_bgm_init(void) {
     if (bgm_running) return;
     bgm_running = 1;
-    bgm_active = 1;
+    bgm_active = 0;
     bgm_thread_id = sceKernelCreateThread("menu_bgm_thread", bgm_worker_thread, 0x18, 0x4000, 0, 0);
     if (bgm_thread_id >= 0) sceKernelStartThread(bgm_thread_id, 0, 0);
 }

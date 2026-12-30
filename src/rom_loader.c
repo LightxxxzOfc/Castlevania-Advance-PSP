@@ -1,11 +1,11 @@
 #include "rom_loader.h"
 #include <pspkernel.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 uint8_t* gba_rom_buffer = NULL;
 size_t gba_rom_loaded_size = 0;
-static SceUID rom_mem_id = -1;
 
 static const char* exact_titles[GAME_COUNT] = {
     "Castlevania: Circle of the Moon",
@@ -26,20 +26,15 @@ static const char* save_rel_paths[GAME_COUNT] = {
 };
 
 int rom_loader_init(void) {
-    if (gba_rom_buffer != NULL) return 0;
-    // Reserva 16 MB na User Partition (Partição 2) sem inflar o tamanho do EBOOT.PBP
-    rom_mem_id = sceKernelAllocPartitionMemory(2, "GBA_ROM_BUF", PSP_SMEM_Low, MAX_GBA_ROM_SIZE, NULL);
-    if (rom_mem_id < 0) return -1;
-    gba_rom_buffer = (uint8_t*)sceKernelGetBlockHeadAddr(rom_mem_id);
     return 0;
 }
 
 void rom_loader_shutdown(void) {
-    if (rom_mem_id >= 0) {
-        sceKernelFreePartitionMemory(rom_mem_id);
-        rom_mem_id = -1;
+    if (gba_rom_buffer) {
+        free(gba_rom_buffer);
         gba_rom_buffer = NULL;
     }
+    gba_rom_loaded_size = 0;
 }
 
 const char* rom_loader_get_title(GameIndex game) {
@@ -54,13 +49,8 @@ const char* rom_loader_get_save_path(GameIndex game) {
 
 int rom_loader_load(GameIndex game, char* status_msg, size_t msg_len) {
     if (game < 0 || game >= GAME_COUNT) return -1;
-    if (!gba_rom_buffer && rom_loader_init() < 0) {
-        snprintf(status_msg, msg_len, "Erro: Memoria RAM insuficiente (16 MB).");
-        return -4;
-    }
 
     sceIoMkdir("saves", 0777);
-
     SceUID fd = sceIoOpen(rom_rel_paths[game], PSP_O_RDONLY, 0777);
     if (fd < 0) {
         snprintf(status_msg, msg_len, "Erro: '%s' nao encontrado!", rom_rel_paths[game]);
@@ -76,16 +66,29 @@ int rom_loader_load(GameIndex game, char* status_msg, size_t msg_len) {
         return -2;
     }
 
+    if (gba_rom_buffer) {
+        free(gba_rom_buffer);
+        gba_rom_buffer = NULL;
+    }
+
+    gba_rom_buffer = (uint8_t*)malloc((size_t)size);
+    if (!gba_rom_buffer) {
+        sceIoClose(fd);
+        snprintf(status_msg, msg_len, "Erro: Sem RAM livre (%d KB).", (int)(size / 1024));
+        return -4;
+    }
+
     int bytes_read = sceIoRead(fd, gba_rom_buffer, (SceSize)size);
     sceIoClose(fd);
 
     if (bytes_read != (int)size) {
+        free(gba_rom_buffer);
+        gba_rom_buffer = NULL;
         snprintf(status_msg, msg_len, "Erro de leitura (%d/%d).", bytes_read, (int)size);
         return -3;
     }
 
     gba_rom_loaded_size = (size_t)bytes_read;
-    snprintf(status_msg, msg_len, "OK! %s (%d MB PT-BR)",
-             exact_titles[game], (int)(gba_rom_loaded_size / (1024 * 1024)));
+    snprintf(status_msg, msg_len, "Carregando %s...", exact_titles[game]);
     return 0;
 }

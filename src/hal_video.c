@@ -215,25 +215,65 @@ void hal_video_render_fan_disclaimer(float alpha) {
 
 void hal_video_render_title(int blink_timer) {
     sceGuStart(GU_DIRECT, gu_list);
-    sceGuClearColor(0xFF0A0810);
+    sceGuClearColor(0xFF07060A);
     sceGuClear(GU_COLOR_BUFFER_BIT);
-    gu_draw_grad_rect(0, 0, 480, 272, 0xFF18141C, 0xFF08070C);
-    gu_draw_rect(226, 46, 54, 54, 0xFF3399CC);
-    gu_draw_rect(230, 50, 46, 46, 0xFF55BBEE);
-    gu_draw_rect(190, 96, 120, 176, 0xFF06060A);
-    gu_draw_rect(210, 68, 22, 34, 0xFF06060A);
-    gu_draw_rect(264, 58, 28, 44, 0xFF06060A);
-    gu_draw_rect(240, 82, 18, 26, 0xFF06060A);
-    draw_game_card(GAME_AOS, 118, 136, 178, 224, 1);
-    gu_draw_text_scale(226, 76,  "Castlevania", 0xFF100808, 2, 3);
-    gu_draw_text_scale(224, 74,  "Castlevania", 0xFF3333EE, 2, 3);
-    gu_draw_text_scale(254, 108, "ADVANCE", 0xFF55BBEE, 2, 2);
-    gu_draw_text_scale(246, 128, "COLLECTION", 0xFFF0F4FF, 2, 1);
+
+    // 1. Arte do Soma Cruz (Aria of Sorrow) no lado esquerdo, igual a tela titulo original
+    sceGuDisable(GU_BLEND);
+    sceGuEnable(GU_TEXTURE_2D);
+    sceGuTexMode(GU_PSM_5551, 0, 0, 0);
+    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+    sceGuTexImage(0, 256, 256, 256, card_aos_tex);
+    TexVertex* bg = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
+    bg[0].u = 0;   bg[0].v = 0;   bg[0].x = 0;   bg[0].y = 0;   bg[0].z = 0;
+    bg[1].u = 256; bg[1].v = 256; bg[1].x = 270; bg[1].y = 272; bg[1].z = 0;
+    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, bg);
+
+    // 2. Degrade escuro da direita para a esquerda fundindo a arte no ceu noturno
+    sceGuEnable(GU_BLEND);
+    gu_draw_grad_rect(170, 0, 120, 272, 0x0008070C, 0xFF08070C);
+    // Ajuste horizontal do degrade
+    sceGuDisable(GU_TEXTURE_2D);
+    ColorVertex* fv = (ColorVertex*)sceGuGetMemory(4 * sizeof(ColorVertex));
+    fv[0].color = 0x0008070C; fv[0].x = 160; fv[0].y = 0;   fv[0].z = 0;
+    fv[1].color = 0xFF08070C; fv[1].x = 265; fv[1].y = 0;   fv[1].z = 0;
+    fv[2].color = 0x0008070C; fv[2].x = 160; fv[2].y = 272; fv[2].z = 0;
+    fv[3].color = 0xFF08070C; fv[3].x = 265; fv[3].y = 272; fv[3].z = 0;
+    sceGuDrawArray(GU_TRIANGLE_STRIP, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 4, 0, fv);
+    gu_draw_rect(265, 0, 215, 272, 0xFF08070C);
+
+    // 3. Lua crescente dourada (estilo Castlevania Advance Collection)
+    gu_draw_rect(252, 42, 42, 42, 0x3333AADD);
+    gu_draw_rect(256, 46, 34, 34, 0xFF44BBEE);
+    gu_draw_rect(266, 42, 30, 34, 0xFF08070C);
+
+    // 4. Silhueta detalhada do Castelo de Dracula
+    gu_draw_rect(248, 120, 96, 152, 0xFF030306);
+    gu_draw_rect(262, 86,  14, 38,  0xFF030306);
+    gu_draw_rect(296, 72,  18, 52,  0xFF030306);
+    gu_draw_rect(322, 94,  14, 30,  0xFF030306);
+    gu_draw_rect(278, 102, 16, 22,  0xFF030306);
+
+    // 5. Titulo "Castlevania" em vermelho carmesim + "ADVANCE COLLECTION"
+    gu_draw_text_scale(226, 86,  "Castlevania", 0xFF050202, 2, 3);
+    gu_draw_text_scale(224, 84,  "Castlevania", 0xFF2828EE, 2, 3);
+
+    gu_draw_rect(240, 113, 188, 1, 0xFF55AADD);
+    gu_draw_text_scale(264, 118, "ADVANCE",    0xFF55BBEE, 2, 2);
+    gu_draw_text_scale(254, 138, "COLLECTION", 0xFFF2F6FF, 2, 1);
+    gu_draw_rect(240, 150, 188, 1, 0xFF55AADD);
+
+    // 6. Texto piscando "PRESSIONE START" com sombra
     if ((blink_timer / 24) % 2 == 0) {
-        gu_draw_text_scale(242, 174, "PRESSIONE START", 0xFFFFFFFF, 1, 1);
+        gu_draw_text_scale(275, 184, "PRESSIONE START", 0xFF000000, 1, 1);
+        gu_draw_text_scale(274, 183, "PRESSIONE START", 0xFFFFFFFF, 1, 1);
     }
-    gu_draw_text(224, 246, "PORT BY @LightxzSSS", 0xFFAAAAAA);
-    gu_draw_text(426, 246, "1.0.0", 0xFFCCCCCC);
+
+    gu_draw_text(224, 250, "PORT BY @LightxzSSS", 0xFF99AABB);
+    gu_draw_text(426, 250, "1.0.0", 0xFFCCCCCC);
+
+    sceGuDisable(GU_BLEND);
     sceGuFinish();
     sceGuSync(0, 0);
     sceDisplayWaitVblankStart();
@@ -271,7 +311,7 @@ void hal_video_render_menu(int selected_game, float slide_offset, int widescreen
         if (dist > 1.0f) dist = 1.0f;
         int w = (int)(236.0f - dist * 54.0f);
         int h = (int)(134.0f - dist * 32.0f);
-        draw_game_card(selected_game + rel, cx, 124, w, h, dist < 0.25f);
+        draw_game_card(selected_game + rel, cx, 120, w, h, dist < 0.25f);
     }
 
     int logo_cx = 240 + shift;
@@ -284,21 +324,21 @@ void hal_video_render_menu(int selected_game, float slide_offset, int widescreen
     sceGuTexImage(0, 256, 128, 256, get_logo_tex(selected_game));
 
     TexColorVertex* lg_v = (TexColorVertex*)sceGuGetMemory(2 * sizeof(TexColorVertex));
-    lg_v[0].u = 0;   lg_v[0].v = 0;   lg_v[0].color = 0xFFFFFFFF; lg_v[0].x = logo_cx - 116; lg_v[0].y = 148; lg_v[0].z = 0;
-    lg_v[1].u = 256; lg_v[1].v = 128; lg_v[1].color = 0xFFFFFFFF; lg_v[1].x = logo_cx + 116; lg_v[1].y = 252; lg_v[1].z = 0;
+    lg_v[0].u = 0;   lg_v[0].v = 0;   lg_v[0].color = 0xFFFFFFFF; lg_v[0].x = logo_cx - 112; lg_v[0].y = 140; lg_v[0].z = 0;
+    lg_v[1].u = 256; lg_v[1].v = 128; lg_v[1].color = 0xFFFFFFFF; lg_v[1].x = logo_cx + 112; lg_v[1].y = 242; lg_v[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, lg_v);
 
-    gu_draw_arrow(96, 124, -1);
-    gu_draw_arrow(384, 124, 1);
+    gu_draw_arrow(82, 120, -1);
+    gu_draw_arrow(398, 120, 1);
 
     gu_draw_rect(0, 252, 480, 20, 0xBB08060C);
     gu_draw_text(18,  258, widescreen ? "[SELECT] Tela: Full" : "[SELECT] Tela: 4:3", 0xFFCCCCCC);
     gu_draw_text(204, 258, "[X] Jogar", 0xFFFFFFFF);
     gu_draw_text(320, 258, "[O] Tela Inicial", 0xFFCCCCCC);
 
-    if (status_msg && status_msg[0] != '\0') {
-        gu_draw_rect(40, 228, 400, 18, 0xDD0A0A14);
-        gu_draw_text_centered(233, status_msg, 0xFF00FFFF, 1, 1);
+    if (status_msg && status_msg[0] != 0) {
+        gu_draw_rect(40, 226, 400, 18, 0xDD0A0A14);
+        gu_draw_text_centered(231, status_msg, 0xFF00FFFF, 1, 1);
     }
 
     sceGuDisable(GU_BLEND);
