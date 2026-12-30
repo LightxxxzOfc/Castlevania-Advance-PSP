@@ -10,7 +10,7 @@
 
 PSP_MODULE_INFO("CastlevaniaAdv", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
-PSP_HEAP_SIZE_KB(4096);
+PSP_HEAP_SIZE_KB(20480);
 
 static volatile int running = 1;
 

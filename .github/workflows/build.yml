@@ -24,8 +24,11 @@ jobs:
       - name: Build EBOOT.PBP
         run: |
           make
-          mkdir -p release/PSP/GAME/CastlevaniaAdv
+          mkdir -p release/PSP/GAME/CastlevaniaAdv/roms
+          mkdir -p release/PSP/GAME/CastlevaniaAdv/audio
           cp EBOOT.PBP release/PSP/GAME/CastlevaniaAdv/
+          cp -r roms_psp/* release/PSP/GAME/CastlevaniaAdv/roms/ 2>/dev/null || true
+          cp -r audio_psp/* release/PSP/GAME/CastlevaniaAdv/audio/ 2>/dev/null || true
 
       - name: Upload EBOOT Artifact
         uses: actions/upload-artifact@v4
