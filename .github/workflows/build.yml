@@ -16,16 +16,13 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build EBOOT.PBP
-        run: make
-
-      - name: Package Release Zip
         run: |
+          make
           mkdir -p release/PSP/GAME/CastlevaniaAdv
           cp EBOOT.PBP release/PSP/GAME/CastlevaniaAdv/
-          python3 -c "import shutil; shutil.make_archive('Castlevania_Advance_PSP', 'zip', 'release')"
 
       - name: Upload EBOOT Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Castlevania_Advance_PSP
-          path: Castlevania_Advance_PSP.zip
+          path: release/
