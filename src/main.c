@@ -13,13 +13,16 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 PSP_HEAP_SIZE_KB(20480);
 
 static volatile int running = 1;
+enum { SCREEN_WARNING = 0, SCREEN_DISCLAIMER, SCREEN_TITLE, SCREEN_CAROUSEL };
 
 int exit_callback(int arg1, int arg2, void *common) {
+    (void)arg1; (void)arg2; (void)common;
     running = 0;
     return 0;
 }
 
 int callback_thread(SceSize args, void *argp) {
+    (void)args; (void)argp;
     int cbid = sceKernelCreateCallback("Exit Callback", exit_callback, NULL);
     sceKernelRegisterExitCallback(cbid);
     sceKernelSleepThreadCB();
@@ -31,54 +34,66 @@ int main(void) {
     if (thid >= 0) sceKernelStartThread(thid, 0, 0);
 
     scePowerSetClockFrequency(333, 333, 166);
-
     rom_loader_init();
     hal_input_init();
     hal_video_init();
     menu_bgm_init();
 
-    int selected_game = GAME_COTM;
+    int screen_state = SCREEN_WARNING, state_timer = 0;
+    int selected_game = GAME_COTM, widescreen = 0;
     float slide_offset = 0.0f;
-    int widescreen = 0;
     char status_msg[128] = "";
 
-    menu_bgm_set_game(selected_game);
+    menu_bgm_stop();
 
     while (running) {
         hal_input_poll();
         uint16_t pressed = hal_input_just_pressed();
 
-        if (pressed & GBA_KEY_RIGHT) {
-            selected_game = (selected_game + 1) % GAME_COUNT;
-            slide_offset = 1.0f;
-            status_msg[0] = '\0';
-            menu_bgm_set_game(selected_game);
-        }
-        if (pressed & GBA_KEY_LEFT) {
-            selected_game = (selected_game + GAME_COUNT - 1) % GAME_COUNT;
-            slide_offset = -1.0f;
-            status_msg[0] = '\0';
-            menu_bgm_set_game(selected_game);
-        }
-        if (pressed & GBA_KEY_SELECT) {
-            widescreen = !widescreen;
-        }
-        if (pressed & GBA_KEY_A) {
-            if (rom_loader_load((GameIndex)selected_game, status_msg, sizeof(status_msg)) == 0) {
-                menu_bgm_stop();
-                gba_runner_start((GameIndex)selected_game, &widescreen, &running);
-                status_msg[0] = '\0';
+        if (screen_state == SCREEN_WARNING) {
+            float alpha = (state_timer < 25) ? (state_timer / 25.0f) : ((state_timer > 215) ? ((240 - state_timer) / 25.0f) : 1.0f);
+            hal_video_render_warning(alpha);
+            if (++state_timer >= 240 || (pressed & (GBA_KEY_A | GBA_KEY_START))) {
+                screen_state = SCREEN_DISCLAIMER;
+                state_timer = 0;
+            }
+        } else if (screen_state == SCREEN_DISCLAIMER) {
+            float alpha = (state_timer < 25) ? (state_timer / 25.0f) : ((state_timer > 305) ? ((330 - state_timer) / 25.0f) : 1.0f);
+            hal_video_render_fan_disclaimer(alpha);
+            if (++state_timer >= 330 || (pressed & (GBA_KEY_A | GBA_KEY_START))) {
+                screen_state = SCREEN_TITLE;
+                state_timer = 0;
+            }
+        } else if (screen_state == SCREEN_TITLE) {
+            hal_video_render_title(state_timer++);
+            if (pressed & (GBA_KEY_A | GBA_KEY_START)) {
+                screen_state = SCREEN_CAROUSEL;
                 menu_bgm_set_game(selected_game);
             }
+        } else if (screen_state == SCREEN_CAROUSEL) {
+            if (pressed & GBA_KEY_RIGHT) {
+                selected_game = (selected_game + 1) % GAME_COUNT;
+                slide_offset = 1.0f; status_msg[0] = '\0';
+                menu_bgm_set_game(selected_game);
+            }
+            if (pressed & GBA_KEY_LEFT) {
+                selected_game = (selected_game + GAME_COUNT - 1) % GAME_COUNT;
+                slide_offset = -1.0f; status_msg[0] = '\0';
+                menu_bgm_set_game(selected_game);
+            }
+            if (pressed & GBA_KEY_SELECT) widescreen = !widescreen;
+            if (pressed & GBA_KEY_B) { menu_bgm_stop(); screen_state = SCREEN_TITLE; state_timer = 0; }
+            if (pressed & GBA_KEY_A) {
+                if (rom_loader_load((GameIndex)selected_game, status_msg, sizeof(status_msg)) == 0) {
+                    menu_bgm_stop();
+                    gba_runner_start((GameIndex)selected_game, &widescreen, &running);
+                    status_msg[0] = '\0';
+                    menu_bgm_set_game(selected_game);
+                }
+            }
+            slide_offset = (slide_offset > 0.01f || slide_offset < -0.01f) ? (slide_offset * 0.72f) : 0.0f;
+            hal_video_render_menu(selected_game, slide_offset, widescreen, status_msg);
         }
-
-        if (slide_offset > 0.01f || slide_offset < -0.01f) {
-            slide_offset *= 0.72f;
-        } else {
-            slide_offset = 0.0f;
-        }
-
-        hal_video_render_menu(selected_game, slide_offset, widescreen, status_msg);
     }
 
     menu_bgm_shutdown();

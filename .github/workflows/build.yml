@@ -21,14 +21,9 @@ jobs:
           repository: libretro/vba-next
           path: core_gba
 
-      - name: Build GBA core static library
-        run: |
-          make -C core_gba -f Makefile.libretro platform=psp -j$(nproc)
-          ls -lh core_gba/*.a
-
       - name: Build EBOOT.PBP
         run: |
-          make
+          make -j$(nproc)
           mkdir -p release/PSP/GAME/CastlevaniaAdv/roms
           mkdir -p release/PSP/GAME/CastlevaniaAdv/audio
           cp EBOOT.PBP release/PSP/GAME/CastlevaniaAdv/
