@@ -220,13 +220,13 @@ void hal_video_render_title(int timer) {
     sceGuClear(GU_COLOR_BUFFER_BIT);
     sceGuDisable(GU_ALPHA_TEST);
 
-    int frame_idx = 5;
-    if (timer < 45) frame_idx = 0;
-    else if (timer < 85) frame_idx = 1;
-    else if (timer < 125) frame_idx = 2;
-    else if (timer < 165) frame_idx = 3;
-    else if (timer < 200) frame_idx = 4;
-    else frame_idx = ((timer / 30) % 2 == 0) ? 5 : 4;
+    int frame_idx = 11;
+    if (timer < 240) {
+        frame_idx = timer / 24;
+        if (frame_idx > 9) frame_idx = 9;
+    } else {
+        frame_idx = (((timer - 240) / 30) % 2 == 0) ? 11 : 10;
+    }
 
     sceGuDisable(GU_BLEND);
     sceGuEnable(GU_TEXTURE_2D);
@@ -240,9 +240,9 @@ void hal_video_render_title(int timer) {
     tv[1].u = 480; tv[1].v = 272; tv[1].x = 480; tv[1].y = 272; tv[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, tv);
 
-    if (timer < 35) {
+    if (timer < 25) {
         sceGuEnable(GU_BLEND);
-        gu_draw_rect(0, 0, 480, 272, apply_alpha(0xFF000000, 1.0f - (timer / 35.0f)));
+        gu_draw_rect(0, 0, 480, 272, apply_alpha(0xFF000000, 1.0f - (timer / 25.0f)));
         sceGuDisable(GU_BLEND);
     }
 

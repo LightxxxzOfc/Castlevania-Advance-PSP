@@ -11,7 +11,7 @@
 
 PSP_MODULE_INFO("CastlevaniaAdv", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
-PSP_HEAP_SIZE_KB(-2048);
+PSP_HEAP_SIZE_KB(18432);
 
 static volatile int running = 1;
 enum { SCREEN_WARNING = 0, SCREEN_DISCLAIMER, SCREEN_TITLE, SCREEN_CAROUSEL };
@@ -105,7 +105,7 @@ int main(int argc, char *argv[]) {
             if (pressed & (GBA_KEY_B | PSP_EXTRA_QUICK_R)) {
                 menu_bgm_play_sfx(1);
                 screen_state = SCREEN_TITLE;
-                state_timer = 150;
+                state_timer = 240;
                 menu_bgm_set_game(3);
             }
             if (pressed & GBA_KEY_A) {

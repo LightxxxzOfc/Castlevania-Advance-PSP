@@ -14,17 +14,15 @@ static SceUID bgm_thread_id = -1;
 static int16_t __attribute__((aligned(64))) mix_buf[2][BGM_SAMPLES * 2];
 
 static SceUID open_universal_wav(void) {
-    const char* paths[6] = {
-        "audio/theme_title.wav",
-        "ms0:/PSP/GAME/CastlevaniaAdv/audio/theme_title.wav",
-        "ef0:/PSP/GAME/CastlevaniaAdv/audio/theme_title.wav",
-        "audio/theme_aos.wav",
-        "ms0:/PSP/GAME/CastlevaniaAdv/audio/theme_aos.wav",
-        "ef0:/PSP/GAME/CastlevaniaAdv/audio/theme_aos.wav"
-    };
-    for (int i = 0; i < 6; i++) {
-        SceUID fd = sceIoOpen(paths[i], PSP_O_RDONLY, 0777);
-        if (fd >= 0) return fd;
+    const char* subpaths[4] = { "audio/theme_title.wav", "audio/theme_aos.wav", "audio/theme_cotm.wav", "audio/theme_hod.wav" };
+    const char* roots[4] = { "", "ms0:/PSP/GAME/CastlevaniaAdv/", "ef0:/PSP/GAME/CastlevaniaAdv/", "/sdcard/Download/CastlevaniaAdv/" };
+    char full[160];
+    for (int r = 0; r < 4; r++) {
+        for (int s = 0; s < 4; s++) {
+            strcpy(full, roots[r]); strcat(full, subpaths[s]);
+            SceUID fd = sceIoOpen(full, PSP_O_RDONLY, 0777);
+            if (fd >= 0) return fd;
+        }
     }
     return -1;
 }
@@ -45,8 +43,7 @@ static void mix_menu_sfx(int16_t* out, int count) {
     int pos = sfx_pos, dur = (type == 1) ? 3400 : 8800;
     for (int i = 0; i < count; i++) {
         if (pos >= dur) { sfx_type = 0; break; }
-        float t = (float)pos / 44100.0f;
-        float env = 1.0f - ((float)pos / (float)dur);
+        float t = (float)pos / 44100.0f, env = 1.0f - ((float)pos / (float)dur);
         env *= env;
         float val = (type == 1)
             ? sinf(6.283185f * ((pos < 1250) ? 987.77f : 1318.51f) * t) * env * 8000.0f
@@ -70,9 +67,7 @@ static int bgm_worker_thread(SceSize args, void* argp) {
         if (!bgm_active && sfx_type == 0) {
             if (fd >= 0) { sceIoClose(fd); fd = -1; }
             if (ch >= 0) { sceAudioChRelease(ch); ch = -1; }
-            volume = 0.0f;
-            sceKernelDelayThread(20000);
-            continue;
+            volume = 0.0f; sceKernelDelayThread(20000); continue;
         }
         if (ch < 0) {
             ch = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, BGM_SAMPLES, PSP_AUDIO_FORMAT_STEREO);
@@ -80,7 +75,6 @@ static int bgm_worker_thread(SceSize args, void* argp) {
         }
         int16_t* out = mix_buf[buf_idx];
         memset(out, 0, BGM_SAMPLES * 2 * sizeof(int16_t));
-
         if (bgm_active) {
             if (fd < 0) {
                 fd = open_universal_wav();
@@ -94,17 +88,12 @@ static int bgm_worker_thread(SceSize args, void* argp) {
             if (fd >= 0) {
                 SceOff rem_bytes = total_size - sceIoLseek(fd, 0, PSP_SEEK_CUR);
                 if (rem_bytes < 264600 && total_size > 529200) {
-                    float f = (float)rem_bytes / 264600.0f;
-                    volume = (f < 0.0f) ? 0.0f : f;
+                    float f = (float)rem_bytes / 264600.0f; volume = (f < 0.0f) ? 0.0f : f;
                 } else if (volume < 1.0f) {
-                    volume += 0.03f;
-                    if (volume > 1.0f) volume = 1.0f;
+                    volume += 0.03f; if (volume > 1.0f) volume = 1.0f;
                 }
                 int bytes_needed = BGM_SAMPLES * 2 * sizeof(int16_t);
-                if (sceIoRead(fd, out, bytes_needed) < bytes_needed) {
-                    sceIoLseek(fd, data_offset, PSP_SEEK_SET);
-                    volume = 0.0f;
-                }
+                if (sceIoRead(fd, out, bytes_needed) < bytes_needed) { sceIoLseek(fd, data_offset, PSP_SEEK_SET); volume = 0.0f; }
                 int ivol = (int)(volume * 256.0f);
                 for (int i = 0; i < BGM_SAMPLES * 2; i++) out[i] = (int16_t)((out[i] * ivol) >> 8);
             }

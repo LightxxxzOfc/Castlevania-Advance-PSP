@@ -5,6 +5,7 @@
 #include <pspkernel.h>
 #include <string.h>
 #include <stdio.h>
+#include <malloc.h>
 
 extern void retro_init(void);
 extern void retro_deinit(void);
@@ -15,13 +16,13 @@ extern void retro_unload_game(void);
 extern void* retro_get_memory_data(unsigned id);
 extern size_t retro_get_memory_size(unsigned id);
 extern void retro_set_video_refresh(void (*cb)(const void*, unsigned, unsigned, size_t));
+extern void retro_set_audio_sample(void (*cb)(int16_t, int16_t));
 extern void retro_set_audio_sample_batch(size_t (*cb)(const int16_t*, size_t));
 extern void retro_set_input_poll(void (*cb)(void));
 extern void retro_set_input_state(int16_t (*cb)(unsigned, unsigned, unsigned, unsigned));
 extern void retro_set_environment(int (*cb)(unsigned, void*));
 
-#define RETRO_MEMORY_SAVE_RAM   0
-#define RETRO_MEMORY_SYSTEM_RAM 2
+#define RETRO_MEMORY_SAVE_RAM 0
 
 typedef struct {
     const char* path;
@@ -36,8 +37,7 @@ static uint16_t frame_conv[GBA_WIDTH * GBA_HEIGHT];
 static void on_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
     if (!data) return;
     const uint16_t* src = (const uint16_t*)data;
-    int stride = pitch / 2;
-
+    int stride = (int)(pitch / 2);
     for (unsigned y = 0; y < GBA_HEIGHT && y < height; y++) {
         const uint16_t* row = src + (y * stride);
         uint16_t* dst = &frame_conv[y * GBA_WIDTH];
@@ -52,16 +52,17 @@ static void on_video_refresh(const void* data, unsigned width, unsigned height, 
     hal_video_render_frame(frame_conv, current_widescreen);
 }
 
+static void on_audio_sample(int16_t left, int16_t right) {
+    int16_t pair[2] = { left, right };
+    hal_audio_push_samples(pair, 1);
+}
+
 static size_t on_audio_batch(const int16_t* data, size_t frames) {
-    if (data && frames > 0) {
-        hal_audio_push_samples(data, (int)frames);
-    }
+    if (data && frames > 0) hal_audio_push_samples(data, (int)frames);
     return frames;
 }
 
-static void on_input_poll(void) {
-    hal_input_poll();
-}
+static void on_input_poll(void) { hal_input_poll(); }
 
 static int16_t on_input_state(unsigned port, unsigned device, unsigned index, unsigned id) {
     (void)device; (void)index;
@@ -83,8 +84,10 @@ static int16_t on_input_state(unsigned port, unsigned device, unsigned index, un
 }
 
 static int on_environment(unsigned cmd, void* data) {
-    if (cmd == 10 && data) { *(int*)data = 2; return 1; }
-    if ((cmd == 9 || cmd == 31) && data) { *(const char**)data = "."; return 1; }
+    unsigned base_cmd = cmd & 0xFFFF;
+    if (base_cmd == 10 && data) { *(int*)data = 2; return 1; }
+    if (base_cmd == 3 && data)  { *(int*)data = 1; return 1; }
+    if ((base_cmd == 9 || base_cmd == 31) && data) { *(const char**)data = "."; return 1; }
     return 0;
 }
 
@@ -93,10 +96,7 @@ static void load_sram(GameIndex game) {
     size_t sz = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
     if (!sram || sz == 0) return;
     SceUID fd = sceIoOpen(rom_loader_get_save_path(game), PSP_O_RDONLY, 0777);
-    if (fd >= 0) {
-        sceIoRead(fd, sram, sz);
-        sceIoClose(fd);
-    }
+    if (fd >= 0) { sceIoRead(fd, sram, sz); sceIoClose(fd); }
 }
 
 static void save_sram(GameIndex game) {
@@ -105,22 +105,20 @@ static void save_sram(GameIndex game) {
     if (!sram || sz == 0) return;
     sceIoMkdir("saves", 0777);
     SceUID fd = sceIoOpen(rom_loader_get_save_path(game), PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
-    if (fd >= 0) {
-        sceIoWrite(fd, sram, sz);
-        sceIoClose(fd);
-    }
+    if (fd >= 0) { sceIoWrite(fd, sram, sz); sceIoClose(fd); }
 }
 
 void gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_running) {
     current_widescreen = *widescreen_flag;
-
+    sceKernelDelayThread(50000);
     hal_audio_init();
+
     retro_set_environment(on_environment);
     retro_set_video_refresh(on_video_refresh);
+    retro_set_audio_sample(on_audio_sample);
     retro_set_audio_sample_batch(on_audio_batch);
     retro_set_input_poll(on_input_poll);
     retro_set_input_state(on_input_state);
-
     retro_init();
 
     RetroGameInfo info;
@@ -136,39 +134,24 @@ void gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_ru
     }
 
     load_sram(game);
-
     int save_counter = 0;
 
     while (*app_running) {
         uint16_t just = hal_input_just_pressed();
-
-        if (just & PSP_EXTRA_MENU) {
-            save_sram(game);
-            break;
-        }
-
+        if (just & PSP_EXTRA_MENU) { save_sram(game); break; }
         if ((hal_input_poll() & GBA_KEY_L) && (just & GBA_KEY_SELECT)) {
             *widescreen_flag = !(*widescreen_flag);
             current_widescreen = *widescreen_flag;
         }
-
         retro_run();
-
-        if (++save_counter >= 600) {
-            save_sram(game);
-            save_counter = 0;
-        }
+        if (++save_counter >= 600) { save_sram(game); save_counter = 0; }
     }
 
+    save_sram(game);
     retro_unload_game();
     retro_deinit();
     hal_audio_shutdown();
 }
 
-#include <malloc.h>
-void* memalign_alloc_aligned(size_t boundary, size_t size) {
-    return memalign(boundary, size);
-}
-void memalign_free(void* ptr) {
-    free(ptr);
-}
+void* memalign_alloc_aligned(size_t boundary, size_t size) { return memalign(boundary, size); }
+void memalign_free(void* ptr) { free(ptr); }

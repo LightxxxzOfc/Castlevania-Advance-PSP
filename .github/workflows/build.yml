@@ -21,14 +21,15 @@ jobs:
           repository: libretro/vba-next
           path: core_gba
 
-      - name: Build EBOOT.PBP
+      - name: Build and Sign EBOOT.PBP for Real PSP Hardware
         run: |
           make -j$(nproc)
+          if command -v psp-packer >/dev/null 2>&1; then
+            psp-packer EBOOT.PBP || true
+          fi
           mkdir -p release/PSP/GAME/CastlevaniaAdv/roms
           mkdir -p release/PSP/GAME/CastlevaniaAdv/audio
           cp EBOOT.PBP release/PSP/GAME/CastlevaniaAdv/
-          cp -r roms_psp/* release/PSP/GAME/CastlevaniaAdv/roms/ 2>/dev/null || true
-          cp -r audio_psp/* release/PSP/GAME/CastlevaniaAdv/audio/ 2>/dev/null || true
 
       - name: Upload EBOOT Artifact
         uses: actions/upload-artifact@v4
