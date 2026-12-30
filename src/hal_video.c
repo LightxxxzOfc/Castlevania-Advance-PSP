@@ -115,7 +115,7 @@ static void gu_draw_bat(int cx, int cy, int s) {
 
 static const uint16_t* get_card_tex(int idx) {
     int m = ((idx % 3) + 3) % 3;
-    return (m == 0) ? card_aos_tex : ((m == 1) ? card_hod_tex : card_cotm_tex);
+    return (m == 0) ? card_cotm_tex : ((m == 1) ? card_hod_tex : card_aos_tex);
 }
 
 static const uint32_t* get_logo_tex(int idx) {
@@ -214,31 +214,53 @@ void hal_video_render_fan_disclaimer(float alpha) {
     sceGuSwapBuffers();
 }
 
-void hal_video_render_title(int blink_timer) {
+void hal_video_render_title(int timer) {
     sceGuStart(GU_DIRECT, gu_list);
-    sceGuClearColor(0xFF08070D);
+    sceGuClearColor(0xFF000000);
     sceGuClear(GU_COLOR_BUFFER_BIT);
-
-    sceGuDisable(GU_BLEND);
     sceGuDisable(GU_ALPHA_TEST);
+
+    // Camada 1: Fundo do castelo nublado (aparece desde 00:00 com fade-in)
+    sceGuDisable(GU_BLEND);
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexMode(GU_PSM_5551, 0, 0, 0);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-    sceGuTexImage(0, 512, 512, 512, title_bg_tex);
+    sceGuTexImage(0, 512, 512, 512, title_castle_tex);
 
     TexVertex* tv = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
     tv[0].u = 0;   tv[0].v = 0;   tv[0].x = 0;   tv[0].y = 0;   tv[0].z = 0;
     tv[1].u = 480; tv[1].v = 272; tv[1].x = 480; tv[1].y = 272; tv[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, tv);
 
-    if ((blink_timer / 24) % 2 == 0) {
-        gu_draw_text_scale(301, 179, "PRESSIONE START", 0xFF000000, 1, 1);
-        gu_draw_text_scale(300, 178, "PRESSIONE START", 0xFFFFFFFF, 1, 1);
+    // Fade-in inicial (0 a 50 frames = ~0.8s igual ao 00:00 -> 00:01 do video)
+    if (timer < 50) {
+        sceGuEnable(GU_BLEND);
+        gu_draw_rect(0, 0, 480, 272, apply_alpha(0xFF000000, 1.0f - (timer / 50.0f)));
+        sceGuDisable(GU_BLEND);
     }
 
-    gu_draw_text(256, 252, "PORT BY @LightxzSSS", 0xFF99AABB);
-    gu_draw_text(432, 252, "1.0.0", 0xFFCCCCCC);
+    // Camada 2: Cena completa com Soma Cruz, logo Castlevania Advance Collection e (c)2027 (entra a partir do frame 75)
+    if (timer >= 75) {
+        float full_alpha = (timer < 120) ? ((timer - 75) / 45.0f) : 1.0f;
+        sceGuEnable(GU_BLEND);
+        sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+        sceGuTexMode(GU_PSM_5551, 0, 0, 0);
+        sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGB);
+        sceGuTexImage(0, 512, 512, 512, title_full_tex);
+
+        TexColorVertex* fv = (TexColorVertex*)sceGuGetMemory(2 * sizeof(TexColorVertex));
+        unsigned int col = apply_alpha(0xFFFFFFFF, full_alpha);
+        fv[0].u = 0;   fv[0].v = 0;   fv[0].color = col; fv[0].x = 0;   fv[0].y = 0;   fv[0].z = 0;
+        fv[1].u = 480; fv[1].v = 272; fv[1].color = col; fv[1].x = 480; fv[1].y = 272; fv[1].z = 0;
+        sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, fv);
+
+        // Pisca suavemente a area do "PRESS ANY BUTTON" apos a entrada completa (frame 150+)
+        if (timer >= 150 && ((timer / 28) % 2 == 1)) {
+            gu_draw_rect(254, 174, 168, 22, 0x9906060A);
+        }
+        sceGuDisable(GU_BLEND);
+    }
 
     sceGuFinish();
     sceGuSync(0, 0);

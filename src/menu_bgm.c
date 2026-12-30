@@ -7,6 +7,7 @@
 #define BGM_SAMPLES 1024
 #define MAX_SECONDS 30
 #define MAX_SAMPLES_30S (44100 * MAX_SECONDS)
+#define FADE_SAMPLES 44100
 
 static volatile int bgm_running = 0;
 static volatile int bgm_active = 0;
@@ -16,15 +17,17 @@ static volatile int sfx_pos = 0;
 static int current_game = -1;
 static SceUID bgm_thread_id = -1;
 
-static const char* theme_names[3] = {
+static const char* theme_names[4] = {
     "theme_cotm.wav",
     "theme_hod.wav",
-    "theme_aos.wav"
+    "theme_aos.wav",
+    "theme_title.wav"
 };
 
 static int16_t __attribute__((aligned(64))) mix_buf[2][BGM_SAMPLES * 2];
 
 static SceUID open_theme_wav(int idx) {
+    if (idx < 0 || idx >= 4) return -1;
     const char* prefixes[3] = {
         "audio/",
         "ms0:/PSP/GAME/CastlevaniaAdv/audio/",
@@ -56,7 +59,7 @@ static void mix_menu_sfx(int16_t* out, int count) {
     int type = sfx_type;
     if (type == 0) return;
     int pos = sfx_pos;
-    int dur = (type == 1) ? 3800 : 9500;
+    int dur = (type == 1) ? 3600 : 9000;
     for (int i = 0; i < count; i++) {
         if (pos >= dur) { sfx_type = 0; break; }
         float t = (float)pos / 44100.0f;
@@ -64,10 +67,10 @@ static void mix_menu_sfx(int16_t* out, int count) {
         env *= env;
         float val = 0.0f;
         if (type == 1) {
-            float f = (pos < 1400) ? 987.77f : 1318.51f;
-            val = sinf(6.283185f * f * t) * env * 9500.0f;
+            float f = (pos < 1300) ? 987.77f : 1318.51f;
+            val = sinf(6.283185f * f * t) * env * 8500.0f;
         } else {
-            val = (sinf(6.283185f * 587.33f * t) + 0.7f * sinf(6.283185f * 880.0f * t) + 0.5f * sinf(6.283185f * 1174.66f * t)) * env * 6500.0f;
+            val = (sinf(6.283185f * 587.33f * t) + 0.7f * sinf(6.283185f * 880.0f * t) + 0.5f * sinf(6.283185f * 1174.66f * t)) * env * 6000.0f;
         }
         int32_t l = (int32_t)out[i * 2] + (int32_t)val;
         int32_t r = (int32_t)out[i * 2 + 1] + (int32_t)val;
@@ -102,53 +105,55 @@ static int bgm_worker_thread(SceSize args, void* argp) {
             if (ch < 0) { sceKernelDelayThread(20000); continue; }
         }
 
-        if (bgm_active && current_game != target_game) {
-            if (fd >= 0 && volume > 0.05f) {
-                volume -= 0.18f;
-                if (volume < 0.0f) volume = 0.0f;
-            } else {
-                if (fd >= 0) { sceIoClose(fd); fd = -1; }
-                current_game = target_game;
-                samples_played = 0;
-                volume = 0.0f;
-                if (current_game >= 0 && current_game < 3) {
+        int16_t* out = mix_buf[buf_idx];
+        memset(out, 0, BGM_SAMPLES * 2 * sizeof(int16_t));
+
+        if (bgm_active) {
+            if (current_game != target_game) {
+                // Fade-out suave antes de trocar de musica (sem corte seco)
+                if (fd >= 0 && volume > 0.02f) {
+                    volume -= 0.08f;
+                    if (volume < 0.0f) volume = 0.0f;
+                } else {
+                    if (fd >= 0) { sceIoClose(fd); fd = -1; }
+                    current_game = target_game;
+                    samples_played = 0;
+                    volume = 0.0f;
                     fd = open_theme_wav(current_game);
                     if (fd >= 0) {
                         data_offset = find_wav_data_offset(fd);
                         sceIoLseek(fd, data_offset, PSP_SEEK_SET);
                     }
                 }
-            }
-        } else if (bgm_active) {
-            if (samples_played >= MAX_SAMPLES_30S) {
-                if (fd >= 0) sceIoLseek(fd, data_offset, PSP_SEEK_SET);
-                samples_played = 0;
-                volume = 0.0f;
-            } else if (samples_played > (MAX_SAMPLES_30S - 66150)) {
-                float rem = (float)(MAX_SAMPLES_30S - samples_played) / 66150.0f;
-                volume = (rem < 0.0f) ? 0.0f : rem;
-            } else if (volume < 1.0f) {
-                volume += 0.08f;
-                if (volume > 1.0f) volume = 1.0f;
-            }
-        }
-
-        int16_t* out = mix_buf[buf_idx];
-        memset(out, 0, BGM_SAMPLES * 2 * sizeof(int16_t));
-
-        if (bgm_active && fd >= 0) {
-            int bytes_needed = BGM_SAMPLES * 2 * sizeof(int16_t);
-            int r = sceIoRead(fd, out, bytes_needed);
-            if (r < bytes_needed) {
-                sceIoLseek(fd, data_offset, PSP_SEEK_SET);
-                samples_played = 0;
-                volume = 0.0f;
             } else {
-                samples_played += BGM_SAMPLES;
+                // Ciclo de 30s com fade-in (1.0s) e fade-out (1.0s) suaves
+                if (samples_played >= MAX_SAMPLES_30S) {
+                    if (fd >= 0) sceIoLseek(fd, data_offset, PSP_SEEK_SET);
+                    samples_played = 0;
+                    volume = 0.0f;
+                } else if (samples_played > (MAX_SAMPLES_30S - FADE_SAMPLES)) {
+                    float rem = (float)(MAX_SAMPLES_30S - samples_played) / (float)FADE_SAMPLES;
+                    volume = (rem < 0.0f) ? 0.0f : rem;
+                } else if (volume < 1.0f) {
+                    volume += 0.04f;
+                    if (volume > 1.0f) volume = 1.0f;
+                }
             }
-            int ivol = (int)(volume * 256.0f);
-            for (int i = 0; i < BGM_SAMPLES * 2; i++) {
-                out[i] = (int16_t)((out[i] * ivol) >> 8);
+
+            if (fd >= 0) {
+                int bytes_needed = BGM_SAMPLES * 2 * sizeof(int16_t);
+                int r = sceIoRead(fd, out, bytes_needed);
+                if (r < bytes_needed) {
+                    sceIoLseek(fd, data_offset, PSP_SEEK_SET);
+                    samples_played = 0;
+                    volume = 0.0f;
+                } else {
+                    samples_played += BGM_SAMPLES;
+                }
+                int ivol = (int)(volume * 256.0f);
+                for (int i = 0; i < BGM_SAMPLES * 2; i++) {
+                    out[i] = (int16_t)((out[i] * ivol) >> 8);
+                }
             }
         }
 

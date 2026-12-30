@@ -75,7 +75,7 @@ int main(int argc, char *argv[]) {
             if (++state_timer >= 330 || (pressed & (GBA_KEY_A | GBA_KEY_START))) {
                 screen_state = SCREEN_TITLE;
                 state_timer = 0;
-                menu_bgm_set_game(GAME_AOS);
+                menu_bgm_set_game(3); // Musica exata do video na Tela Titulo
             }
         } else if (screen_state == SCREEN_TITLE) {
             hal_video_render_title(state_timer++);
@@ -101,11 +101,12 @@ int main(int argc, char *argv[]) {
                 menu_bgm_play_sfx(1);
                 widescreen = !widescreen;
             }
-            if (pressed & GBA_KEY_B) {
+            // Botao Bola (PSP_CTRL_CIRCLE -> PSP_EXTRA_QUICK_R) ou Quadrado volta para a Tela Titulo
+            if (pressed & (GBA_KEY_B | PSP_EXTRA_QUICK_R)) {
                 menu_bgm_play_sfx(1);
                 screen_state = SCREEN_TITLE;
-                state_timer = 0;
-                menu_bgm_set_game(GAME_AOS);
+                state_timer = 150;
+                menu_bgm_set_game(3);
             }
             if (pressed & GBA_KEY_A) {
                 menu_bgm_play_sfx(2);
