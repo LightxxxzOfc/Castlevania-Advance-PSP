@@ -21,6 +21,11 @@ jobs:
           repository: libretro/vba-next
           path: core_gba
 
+      - name: Build GBA core static library
+        run: |
+          make -C core_gba -f Makefile.libretro platform=psp -j$(nproc)
+          ls -lh core_gba/*.a
+
       - name: Build EBOOT.PBP
         run: |
           make
