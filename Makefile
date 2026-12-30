@@ -1,5 +1,5 @@
 TARGET = CastlevaniaAdv
-OBJS = src/main.o src/hal_video.o src/hal_audio.o src/hal_input.o
+OBJS = src/main.o src/hal_video.o src/hal_audio.o src/hal_input.o src/rom_loader.o
 
 CFLAGS = -O2 -G0 -Wall -D_PSP_FW_VERSION=660
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
