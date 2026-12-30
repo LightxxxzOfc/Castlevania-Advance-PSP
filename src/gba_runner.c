@@ -166,3 +166,11 @@ void gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_ru
     retro_deinit();
     hal_audio_shutdown();
 }
+
+#include <malloc.h>
+void* memalign_alloc_aligned(size_t boundary, size_t size) {
+    return memalign(boundary, size);
+}
+void memalign_free(void* ptr) {
+    free(ptr);
+}
