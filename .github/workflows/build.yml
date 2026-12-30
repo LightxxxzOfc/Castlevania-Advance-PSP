@@ -22,7 +22,7 @@ jobs:
         run: |
           mkdir -p release/PSP/GAME/CastlevaniaAdv
           cp EBOOT.PBP release/PSP/GAME/CastlevaniaAdv/
-          cd release && zip -r ../Castlevania_Advance_PSP.zip PSP/
+          python3 -c "import shutil; shutil.make_archive('Castlevania_Advance_PSP', 'zip', 'release')"
 
       - name: Upload EBOOT Artifact
         uses: actions/upload-artifact@v4
