@@ -115,7 +115,7 @@ static void gu_draw_bat(int cx, int cy, int s) {
 
 static const uint16_t* get_card_tex(int idx) {
     int m = ((idx % 3) + 3) % 3;
-    return (m == 0) ? card_cotm_tex : ((m == 1) ? card_hod_tex : card_aos_tex);
+    return (m == 0) ? card_aos_tex : ((m == 1) ? card_hod_tex : card_cotm_tex);
 }
 
 static const uint32_t* get_logo_tex(int idx) {
