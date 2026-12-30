@@ -1,0 +1,10 @@
+roms_psp/
+audio_psp/
+assets_raw/
+core_gba/
+*.o
+*.elf
+*.prx
+*.SFO
+EBOOT.PBP
+release/
