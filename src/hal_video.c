@@ -220,45 +220,29 @@ void hal_video_render_title(int timer) {
     sceGuClear(GU_COLOR_BUFFER_BIT);
     sceGuDisable(GU_ALPHA_TEST);
 
-    // Camada 1: Fundo do castelo nublado (aparece desde 00:00 com fade-in)
+    int frame_idx = 5;
+    if (timer < 45) frame_idx = 0;
+    else if (timer < 85) frame_idx = 1;
+    else if (timer < 125) frame_idx = 2;
+    else if (timer < 165) frame_idx = 3;
+    else if (timer < 200) frame_idx = 4;
+    else frame_idx = ((timer / 30) % 2 == 0) ? 5 : 4;
+
     sceGuDisable(GU_BLEND);
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexMode(GU_PSM_5551, 0, 0, 0);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-    sceGuTexImage(0, 512, 512, 512, title_castle_tex);
+    sceGuTexImage(0, 512, 512, 512, title_frames[frame_idx]);
 
     TexVertex* tv = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
     tv[0].u = 0;   tv[0].v = 0;   tv[0].x = 0;   tv[0].y = 0;   tv[0].z = 0;
     tv[1].u = 480; tv[1].v = 272; tv[1].x = 480; tv[1].y = 272; tv[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, tv);
 
-    // Fade-in inicial (0 a 50 frames = ~0.8s igual ao 00:00 -> 00:01 do video)
-    if (timer < 50) {
+    if (timer < 35) {
         sceGuEnable(GU_BLEND);
-        gu_draw_rect(0, 0, 480, 272, apply_alpha(0xFF000000, 1.0f - (timer / 50.0f)));
-        sceGuDisable(GU_BLEND);
-    }
-
-    // Camada 2: Cena completa com Soma Cruz, logo Castlevania Advance Collection e (c)2027 (entra a partir do frame 75)
-    if (timer >= 75) {
-        float full_alpha = (timer < 120) ? ((timer - 75) / 45.0f) : 1.0f;
-        sceGuEnable(GU_BLEND);
-        sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
-        sceGuTexMode(GU_PSM_5551, 0, 0, 0);
-        sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGB);
-        sceGuTexImage(0, 512, 512, 512, title_full_tex);
-
-        TexColorVertex* fv = (TexColorVertex*)sceGuGetMemory(2 * sizeof(TexColorVertex));
-        unsigned int col = apply_alpha(0xFFFFFFFF, full_alpha);
-        fv[0].u = 0;   fv[0].v = 0;   fv[0].color = col; fv[0].x = 0;   fv[0].y = 0;   fv[0].z = 0;
-        fv[1].u = 480; fv[1].v = 272; fv[1].color = col; fv[1].x = 480; fv[1].y = 272; fv[1].z = 0;
-        sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, fv);
-
-        // Pisca suavemente a area do "PRESS ANY BUTTON" apos a entrada completa (frame 150+)
-        if (timer >= 150 && ((timer / 28) % 2 == 1)) {
-            gu_draw_rect(254, 174, 168, 22, 0x9906060A);
-        }
+        gu_draw_rect(0, 0, 480, 272, apply_alpha(0xFF000000, 1.0f - (timer / 35.0f)));
         sceGuDisable(GU_BLEND);
     }
 

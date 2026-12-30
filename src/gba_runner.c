@@ -83,10 +83,8 @@ static int16_t on_input_state(unsigned port, unsigned device, unsigned index, un
 }
 
 static int on_environment(unsigned cmd, void* data) {
-    if (cmd == 10 && data) {
-        *(int*)data = 2;
-        return 1;
-    }
+    if (cmd == 10 && data) { *(int*)data = 2; return 1; }
+    if ((cmd == 9 || cmd == 31) && data) { *(const char**)data = "."; return 1; }
     return 0;
 }
 
@@ -126,7 +124,7 @@ void gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_ru
     retro_init();
 
     RetroGameInfo info;
-    info.path = NULL;
+    info.path = "game.gba";
     info.data = gba_rom_buffer;
     info.size = gba_rom_loaded_size;
     info.meta = NULL;
