@@ -52,6 +52,7 @@ static size_t alloc_failed = 0;
 void* memalign_alloc_aligned(size_t size) {
     void* p = memalign(64, size);
     if (!p) alloc_failed = size;
+    else memset(p, 0, size);
     return p;
 }
 void memalign_free(void* ptr) { free(ptr); }

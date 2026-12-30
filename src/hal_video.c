@@ -247,10 +247,10 @@ void hal_video_render_title(int timer) {
     sceGuClear(GU_COLOR_BUFFER_BIT);
     sceGuDisable(GU_ALPHA_TEST);
 
-    int anim_end = (TITLE_FRAME_COUNT - 2) * 5;
+    int anim_end = (TITLE_FRAME_COUNT - 2) * 4;
     int frame_idx = TITLE_FRAME_COUNT - 1;
     if (timer < anim_end) {
-        frame_idx = timer / 5;
+        frame_idx = timer / 4;
     } else {
         frame_idx = (((timer - anim_end) / 26) % 2 == 0) ? (TITLE_FRAME_COUNT - 1) : (TITLE_FRAME_COUNT - 2);
     }
