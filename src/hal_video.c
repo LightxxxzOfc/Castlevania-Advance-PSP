@@ -220,12 +220,12 @@ void hal_video_render_title(int timer) {
     sceGuClear(GU_COLOR_BUFFER_BIT);
     sceGuDisable(GU_ALPHA_TEST);
 
-    int frame_idx = 4;
-    if (timer < 150) {
-        frame_idx = timer / 50;
-        if (frame_idx > 2) frame_idx = 2;
+    int frame_idx = 5;
+    if (timer < 180) {
+        frame_idx = timer / 36;
+        if (frame_idx > 4) frame_idx = 4;
     } else {
-        frame_idx = (((timer - 150) / 28) % 2 == 0) ? 4 : 3;
+        frame_idx = (((timer - 180) / 28) % 2 == 0) ? 5 : 4;
     }
 
     sceGuDisable(GU_BLEND);

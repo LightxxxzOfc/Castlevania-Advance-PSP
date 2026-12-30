@@ -106,7 +106,7 @@ int main(int argc, char *argv[]) {
             if (pressed & (GBA_KEY_B | PSP_EXTRA_QUICK_R)) {
                 menu_bgm_play_sfx(1);
                 screen_state = SCREEN_TITLE;
-                state_timer = 150;
+                state_timer = 180;
                 menu_bgm_set_game(3);
             }
             if (pressed & GBA_KEY_A) {
