@@ -122,13 +122,15 @@ void gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_ru
     retro_init();
 
     RetroGameInfo info;
-    extern char gba_rom_found_path[160];
-    info.path = gba_rom_found_path;
-    info.data = NULL;
-    info.size = 0;
+    info.path = "game.gba";
+    info.data = gba_rom_buffer;
+    info.size = gba_rom_loaded_size;
     info.meta = NULL;
 
-    if (!retro_load_game(&info)) {
+    int ok = retro_load_game(&info);
+    rom_loader_shutdown();
+
+    if (!ok) {
         retro_deinit();
         hal_audio_shutdown();
         return;
