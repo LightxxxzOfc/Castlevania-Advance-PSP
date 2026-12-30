@@ -2,10 +2,10 @@
 #include "rom_loader.h"
 #include "assets/backgrounds.h"
 #include "assets/logos.h"
+#include "assets/font8x8.h"
 #include <pspkernel.h>
 #include <pspdisplay.h>
 #include <pspgu.h>
-#include <pspdebug.h>
 #include <string.h>
 
 #define PSP_BUF_WIDTH  512
@@ -18,7 +18,46 @@ static uint16_t __attribute__((aligned(16))) tex_buffer[256 * 256];
 typedef struct {
     unsigned short u, v;
     short x, y, z;
-} Vertex;
+} TexVertex;
+
+typedef struct {
+    unsigned int color;
+    short x, y, z;
+} ColorVertex;
+
+static void gu_draw_rect(int x, int y, int w, int h, unsigned int color) {
+    sceGuDisable(GU_TEXTURE_2D);
+    ColorVertex* v = (ColorVertex*)sceGuGetMemory(2 * sizeof(ColorVertex));
+    v[0].color = color; v[0].x = x;     v[0].y = y;     v[0].z = 0;
+    v[1].color = color; v[1].x = x + w; v[1].y = y + h; v[1].z = 0;
+    sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
+    sceGuEnable(GU_TEXTURE_2D);
+}
+
+static void gu_draw_text(int x, int y, const char* str, unsigned int color) {
+    if (!str) return;
+    sceGuDisable(GU_TEXTURE_2D);
+    int cx = x;
+    for (int i = 0; str[i] != '\0'; i++) {
+        unsigned char c = (unsigned char)str[i];
+        if (c < 32 || c > 127) c = '?';
+        const uint8_t* glyph = font8x8_basic[c - 32];
+        for (int row = 0; row < 8; row++) {
+            uint8_t bits = glyph[row];
+            if (!bits) continue;
+            for (int col = 0; col < 8; col++) {
+                if (bits & (1 << col)) {
+                    ColorVertex* v = (ColorVertex*)sceGuGetMemory(2 * sizeof(ColorVertex));
+                    v[0].color = color; v[0].x = cx + col;     v[0].y = y + row;     v[0].z = 0;
+                    v[1].color = color; v[1].x = cx + col + 1; v[1].y = y + row + 1; v[1].z = 0;
+                    sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
+                }
+            }
+        }
+        cx += 8;
+    }
+    sceGuEnable(GU_TEXTURE_2D);
+}
 
 void hal_video_init(void) {
     sceGuInit();
@@ -39,13 +78,12 @@ void hal_video_init(void) {
     sceGuEnable(GU_TEXTURE_2D);
 
     sceGuAlphaFunc(GU_GREATER, 0, 0xFF);
+    sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
 
     sceGuFinish();
     sceGuSync(0, 0);
     sceDisplayWaitVblankStart();
     sceGuDisplay(GU_TRUE);
-
-    pspDebugScreenInitEx((void*)(0x44000000), PSP_DISPLAY_PIXEL_FORMAT_5551, 0);
 }
 
 void hal_video_render_menu(int selected_game, int widescreen, const char* status_msg) {
@@ -66,62 +104,60 @@ void hal_video_render_menu(int selected_game, int widescreen, const char* status
 
     sceGuEnable(GU_TEXTURE_2D);
     sceGuDisable(GU_ALPHA_TEST);
+    sceGuDisable(GU_BLEND);
     sceGuTexMode(GU_PSM_5551, 0, 0, 0);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
 
-    // 1. Desenha o Background 480x272 do jogo selecionado
+    // 1. Background 480x272 do jogo selecionado
     sceGuTexImage(0, 512, 512, 512, bg_tex);
-    Vertex* bg_v = (Vertex*)sceGuGetMemory(2 * sizeof(Vertex));
+    TexVertex* bg_v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
     bg_v[0].u = 0; bg_v[0].v = 0; bg_v[0].x = 0; bg_v[0].y = 0; bg_v[0].z = 0;
     bg_v[1].u = PSP_SCR_WIDTH; bg_v[1].v = PSP_SCR_HEIGHT;
     bg_v[1].x = PSP_SCR_WIDTH; bg_v[1].y = PSP_SCR_HEIGHT; bg_v[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, bg_v);
 
-    // 2. Desenha o Logo oficial com transparência (Alpha Test) centralizado no topo
+    // 2. Logo oficial transparente no topo
     sceGuEnable(GU_ALPHA_TEST);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
     sceGuTexImage(0, 256, 128, 256, logo_tex);
-    Vertex* lg_v = (Vertex*)sceGuGetMemory(2 * sizeof(Vertex));
-    lg_v[0].u = 0;   lg_v[0].v = 0;   lg_v[0].x = 112; lg_v[0].y = 18;  lg_v[0].z = 0;
-    lg_v[1].u = 256; lg_v[1].v = 128; lg_v[1].x = 368; lg_v[1].y = 146; lg_v[1].z = 0;
+    TexVertex* lg_v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
+    lg_v[0].u = 0;   lg_v[0].v = 0;   lg_v[0].x = 112; lg_v[0].y = 22;  lg_v[0].z = 0;
+    lg_v[1].u = 256; lg_v[1].v = 128; lg_v[1].x = 368; lg_v[1].y = 142; lg_v[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, lg_v);
     sceGuDisable(GU_ALPHA_TEST);
 
-    sceGuFinish();
-    sceGuSync(0, 0);
+    // 3. Painel escuro semitransparente para leitura nítida dos títulos
+    sceGuEnable(GU_BLEND);
+    gu_draw_rect(0, 0, 480, 20, 0xB0000000);
+    gu_draw_rect(24, 150, 432, 92, 0xB80A0A14);
+    gu_draw_rect(0, 248, 480, 24, 0xC8000000);
 
-    // 3. Desenha o título exato e o seletor da trilogia
-    void* draw_vram = (void*)(0x44000000 + (uintptr_t)sceGuSwapBuffers());
-    pspDebugScreenSetOffset((int)((uintptr_t)draw_vram - 0x44000000));
-    pspDebugScreenEnableBackColor(0);
-
-    pspDebugScreenSetXY(2, 1);
-    pspDebugScreenSetTextColor(0x0000D7FF);
-    pspDebugScreenPrintf("CASTLEVANIA ADVANCE COLLECTION  [PT-BR]");
+    // 4. Textos e títulos exatos
+    gu_draw_text(16, 6, "CASTLEVANIA ADVANCE COLLECTION  [PT-BR]", 0xFF00D7FF);
 
     for (int i = 0; i < GAME_COUNT; i++) {
-        pspDebugScreenSetXY(4, 20 + (i * 2));
+        int ty = 162 + (i * 22);
         if (i == selected_game) {
-            pspDebugScreenSetTextColor(0x0000FF88);
-            pspDebugScreenPrintf(">> %s <<", rom_loader_get_title((GameIndex)i));
+            gu_draw_rect(32, ty - 4, 416, 16, 0x6600AA55);
+            gu_draw_text(40, ty, ">>", 0xFF00FF88);
+            gu_draw_text(64, ty, rom_loader_get_title((GameIndex)i), 0xFFFFFFFF);
         } else {
-            pspDebugScreenSetTextColor(0x00CCCCCC);
-            pspDebugScreenPrintf("   %s", rom_loader_get_title((GameIndex)i));
+            gu_draw_text(64, ty, rom_loader_get_title((GameIndex)i), 0xFFBBBBBB);
         }
     }
 
-    pspDebugScreenSetXY(2, 28);
-    pspDebugScreenSetTextColor(0x0088DDFF);
-    pspDebugScreenPrintf("[CIMA/BAIXO] Escolher  [X] Iniciar  [SELECT] Tela: %s",
-                           widescreen ? "16:9" : "3:2");
+    gu_draw_text(16, 255, "[CIMA/BAIXO] Jogo  [X] Jogar  [SELECT] Tela:", 0xFFFFDD88);
+    gu_draw_text(384, 255, widescreen ? "16:9" : "3:2", 0xFF00FF88);
 
     if (status_msg && status_msg[0] != '\0') {
-        pspDebugScreenSetXY(2, 31);
-        pspDebugScreenSetTextColor(0x0000FFFF);
-        pspDebugScreenPrintf("%s", status_msg);
+        gu_draw_text(32, 228, status_msg, 0xFF00FFFF);
     }
 
+    sceGuDisable(GU_BLEND);
+    sceGuFinish();
+    sceGuSync(0, 0);
     sceDisplayWaitVblankStart();
+    sceGuSwapBuffers();
 }
 
 void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
@@ -135,10 +171,11 @@ void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     sceGuClear(GU_COLOR_BUFFER_BIT);
 
     sceGuDisable(GU_ALPHA_TEST);
+    sceGuDisable(GU_BLEND);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     sceGuTexImage(0, 256, 256, 256, tex_buffer);
 
-    Vertex* vertices = (Vertex*)sceGuGetMemory(2 * sizeof(Vertex));
+    TexVertex* vertices = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
     vertices[0].u = 0;
     vertices[0].v = 0;
     vertices[1].u = GBA_WIDTH;
