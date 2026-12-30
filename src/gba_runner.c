@@ -3,26 +3,12 @@
 #include "hal_audio.h"
 #include "hal_input.h"
 #include <pspkernel.h>
+#include <stdbool.h>
+#include <stdarg.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 #include <malloc.h>
-
-extern void retro_init(void);
-extern void retro_deinit(void);
-extern void retro_reset(void);
-extern void retro_run(void);
-extern int  retro_load_game(const void* game_info);
-extern void retro_unload_game(void);
-extern void* retro_get_memory_data(unsigned id);
-extern size_t retro_get_memory_size(unsigned id);
-extern void retro_set_video_refresh(void (*cb)(const void*, unsigned, unsigned, size_t));
-extern void retro_set_audio_sample(void (*cb)(int16_t, int16_t));
-extern void retro_set_audio_sample_batch(size_t (*cb)(const int16_t*, size_t));
-extern void retro_set_input_poll(void (*cb)(void));
-extern void retro_set_input_state(int16_t (*cb)(unsigned, unsigned, unsigned, unsigned));
-extern void retro_set_environment(int (*cb)(unsigned, void*));
-
-#define RETRO_MEMORY_SAVE_RAM 0
 
 typedef struct {
     const char* path;
@@ -31,8 +17,53 @@ typedef struct {
     const char* meta;
 } RetroGameInfo;
 
+typedef struct {
+    struct { unsigned base_width, base_height, max_width, max_height; float aspect_ratio; } geometry;
+    struct { double fps; double sample_rate; } timing;
+} RetroAvInfo;
+
+typedef void (*RetroLogFn)(int level, const char* fmt, ...);
+typedef struct { RetroLogFn log; } RetroLogCallback;
+
+extern void retro_init(void);
+extern void retro_deinit(void);
+extern void retro_run(void);
+extern bool retro_load_game(const RetroGameInfo* info);
+extern void retro_unload_game(void);
+extern void retro_get_system_av_info(RetroAvInfo* info);
+extern void* retro_get_memory_data(unsigned id);
+extern size_t retro_get_memory_size(unsigned id);
+extern void retro_set_video_refresh(void (*cb)(const void*, unsigned, unsigned, size_t));
+extern void retro_set_audio_sample(void (*cb)(int16_t, int16_t));
+extern void retro_set_audio_sample_batch(size_t (*cb)(const int16_t*, size_t));
+extern void retro_set_input_poll(void (*cb)(void));
+extern void retro_set_input_state(int16_t (*cb)(unsigned, unsigned, unsigned, unsigned));
+extern void retro_set_environment(bool (*cb)(unsigned, void*));
+extern char gba_rom_found_path[];
+
+#define RETRO_MEMORY_SAVE_RAM 0
+
 static int current_widescreen = 0;
 static uint16_t frame_conv[GBA_WIDTH * GBA_HEIGHT];
+static uint16_t keys_now = 0;
+static char core_error[64];
+static size_t alloc_failed = 0;
+
+void* memalign_alloc_aligned(size_t size) {
+    void* p = memalign(64, size);
+    if (!p) alloc_failed = size;
+    return p;
+}
+void memalign_free(void* ptr) { free(ptr); }
+
+static void core_log(int level, const char* fmt, ...) {
+    if (level < 3) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(core_error, sizeof(core_error), fmt, ap);
+    va_end(ap);
+    core_error[strcspn(core_error, "\r\n")] = 0;
+}
 
 static void on_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
     if (!data) return;
@@ -52,22 +83,42 @@ static void on_video_refresh(const void* data, unsigned width, unsigned height, 
     hal_video_render_frame(frame_conv, current_widescreen);
 }
 
-static void on_audio_sample(int16_t left, int16_t right) {
-    int16_t pair[2] = { left, right };
-    hal_audio_push_samples(pair, 1);
+static int16_t out_block[AUDIO_BUFFER_SAMPLES * 2];
+static int out_count = 0;
+static uint32_t rs_step = 0x10000, rs_phase = 0;
+static int16_t rs_prev_l = 0, rs_prev_r = 0;
+
+static void resample_push(int16_t l, int16_t r) {
+    while (rs_phase < 0x10000) {
+        int f = (int)(rs_phase >> 2);
+        out_block[out_count * 2]     = (int16_t)(rs_prev_l + (((l - rs_prev_l) * f) >> 14));
+        out_block[out_count * 2 + 1] = (int16_t)(rs_prev_r + (((r - rs_prev_r) * f) >> 14));
+        if (++out_count >= AUDIO_BUFFER_SAMPLES) {
+            hal_audio_push_samples(out_block, AUDIO_BUFFER_SAMPLES);
+            out_count = 0;
+        }
+        rs_phase += rs_step;
+    }
+    rs_phase -= 0x10000;
+    rs_prev_l = l;
+    rs_prev_r = r;
 }
 
+static void on_audio_sample(int16_t left, int16_t right) { resample_push(left, right); }
+
 static size_t on_audio_batch(const int16_t* data, size_t frames) {
-    if (data && frames > 0) hal_audio_push_samples(data, (int)frames);
+    if (data) {
+        for (size_t i = 0; i < frames; i++) resample_push(data[i * 2], data[i * 2 + 1]);
+    }
     return frames;
 }
 
-static void on_input_poll(void) { hal_input_poll(); }
+static void on_input_poll(void) { keys_now = hal_input_poll(); }
 
 static int16_t on_input_state(unsigned port, unsigned device, unsigned index, unsigned id) {
     (void)device; (void)index;
     if (port != 0) return 0;
-    uint16_t k = hal_input_poll();
+    uint16_t k = keys_now;
     switch (id) {
         case 0: return (k & GBA_KEY_B) ? 1 : 0;
         case 8: return (k & GBA_KEY_A) ? 1 : 0;
@@ -83,12 +134,16 @@ static int16_t on_input_state(unsigned port, unsigned device, unsigned index, un
     }
 }
 
-static int on_environment(unsigned cmd, void* data) {
-    unsigned base_cmd = cmd & 0xFFFF;
-    if (base_cmd == 10 && data) { *(int*)data = 2; return 1; }
-    if (base_cmd == 3 && data)  { *(int*)data = 1; return 1; }
-    if ((base_cmd == 9 || base_cmd == 31) && data) { *(const char**)data = "."; return 1; }
-    return 0;
+static bool on_environment(unsigned cmd, void* data) {
+    if (!data) return false;
+    switch (cmd) {
+        case 3:  *(bool*)data = true; return true;
+        case 10: return true;
+        case 9:
+        case 31: *(const char**)data = "."; return true;
+        case 27: ((RetroLogCallback*)data)->log = core_log; return true;
+        default: return false;
+    }
 }
 
 static void load_sram(GameIndex game) {
@@ -103,15 +158,21 @@ static void save_sram(GameIndex game) {
     void* sram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
     size_t sz = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
     if (!sram || sz == 0) return;
-    sceIoMkdir("saves", 0777);
     SceUID fd = sceIoOpen(rom_loader_get_save_path(game), PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
     if (fd >= 0) { sceIoWrite(fd, sram, sz); sceIoClose(fd); }
 }
 
-void gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_running) {
+int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_running, char* msg, size_t msg_len) {
     current_widescreen = *widescreen_flag;
-    sceKernelDelayThread(50000);
-    hal_audio_init();
+    core_error[0] = 0;
+    alloc_failed = 0;
+
+    void* probe = memalign(64, GBA_ROM_CAPACITY);
+    if (!probe) {
+        snprintf(msg, msg_len, "Erro: RAM insuficiente para a ROM (16MB)");
+        return -1;
+    }
+    free(probe);
 
     retro_set_environment(on_environment);
     retro_set_video_refresh(on_video_refresh);
@@ -121,30 +182,42 @@ void gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_ru
     retro_set_input_state(on_input_state);
     retro_init();
 
-    extern char gba_rom_found_path[160];
-    RetroGameInfo info;
-    info.path = gba_rom_found_path;
-    info.data = NULL;
-    info.size = 0;
-    info.meta = NULL;
+    RetroGameInfo info = { gba_rom_found_path, NULL, 0, NULL };
 
     if (!retro_load_game(&info)) {
+        if (alloc_failed)
+            snprintf(msg, msg_len, "Erro: sem RAM, core pediu %uKB", (unsigned)(alloc_failed / 1024));
+        else if (core_error[0])
+            snprintf(msg, msg_len, "Core: %.43s", core_error);
+        else
+            snprintf(msg, msg_len, "Erro: retro_load_game recusou a ROM");
         retro_deinit();
-        hal_audio_shutdown();
-        return;
+        return -1;
     }
 
+    RetroAvInfo av;
+    memset(&av, 0, sizeof(av));
+    retro_get_system_av_info(&av);
+    double rate = (av.timing.sample_rate > 8000.0) ? av.timing.sample_rate : 32000.0;
+    rs_step = (uint32_t)(rate * 65536.0 / (double)PSP_AUDIO_FREQ);
+    rs_phase = 0; out_count = 0; rs_prev_l = rs_prev_r = 0;
+
+    hal_audio_init();
     load_sram(game);
+
     int save_counter = 0;
+    uint16_t last_keys = 0xFFFF;
+    keys_now = 0;
 
     while (*app_running) {
-        uint16_t just = hal_input_just_pressed();
-        if (just & PSP_EXTRA_MENU) { save_sram(game); break; }
-        if ((hal_input_poll() & GBA_KEY_L) && (just & GBA_KEY_SELECT)) {
+        retro_run();
+        uint16_t just = keys_now & ~last_keys;
+        last_keys = keys_now;
+        if (just & PSP_EXTRA_MENU) break;
+        if ((keys_now & GBA_KEY_L) && (just & GBA_KEY_SELECT)) {
             *widescreen_flag = !(*widescreen_flag);
             current_widescreen = *widescreen_flag;
         }
-        retro_run();
         if (++save_counter >= 600) { save_sram(game); save_counter = 0; }
     }
 
@@ -152,7 +225,5 @@ void gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_ru
     retro_unload_game();
     retro_deinit();
     hal_audio_shutdown();
+    return 0;
 }
-
-void* memalign_alloc_aligned(size_t boundary, size_t size) { return memalign(boundary, size); }
-void memalign_free(void* ptr) { free(ptr); }

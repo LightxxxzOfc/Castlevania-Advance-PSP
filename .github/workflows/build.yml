@@ -19,18 +19,33 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: libretro/vba-next
+          ref: 788192f215ad0a1413f1625b40ebba3423fa0ade
           path: core_gba
 
-      - name: Build and Sign EBOOT.PBP for Real PSP Hardware
+      - name: Patch GBA ROM buffer (32MB -> 16MB)
         run: |
-          sed -i 's/0x2000000/0x1000000/g' core_gba/src/*.c core_gba/libretro/*.c 2>/dev/null || true
-          make -j$(nproc)
-          if command -v psp-packer >/dev/null 2>&1; then
-            psp-packer EBOOT.PBP || true
+          sed -i -E \
+            -e 's/(memalign_alloc_aligned|malloc)\( *0x0?2000000/\1(GBA_ROM_CAPACITY/g' \
+            -e '/for *\(/ s/< *0x0?2000000/< GBA_ROM_CAPACITY/g' \
+            -e 's/(rom_?[Ss]ize *= *)0x0?2000000/\1GBA_ROM_CAPACITY/g' \
+            -e 's/(#define +[A-Za-z_]*ROM[A-Za-z_]*SIZE[A-Za-z_]* +)0x0?2000000/\1GBA_ROM_CAPACITY/' \
+            core_gba/src/*.c core_gba/libretro/*.c
+          if ! grep -qE '((memalign_alloc_aligned|malloc)\( *|#define +[A-Za-z_]+ +)GBA_ROM_CAPACITY' core_gba/src/*.c core_gba/libretro/*.c; then
+            echo "ERRO: alocacao da ROM nao encontrada no core. Linhas candidatas:"
+            grep -nE '2000000|memalign|malloc|SIZE_ROM' core_gba/src/*.c core_gba/libretro/*.c || true
+            exit 1
           fi
+          grep -n 'GBA_ROM_CAPACITY' core_gba/src/*.c core_gba/libretro/*.c
+
+      - name: Build EBOOT.PBP
+        run: |
+          make -j$(nproc)
           mkdir -p release/PSP/GAME/CastlevaniaAdv/roms
           mkdir -p release/PSP/GAME/CastlevaniaAdv/audio
+          mkdir -p release/PSP/GAME/CastlevaniaAdv/saves
           cp EBOOT.PBP release/PSP/GAME/CastlevaniaAdv/
+          cp audio_psp/theme_title.wav release/PSP/GAME/CastlevaniaAdv/audio/ 2>/dev/null || true
+          cp audio_psp/title_anim.bin release/PSP/GAME/CastlevaniaAdv/audio/ 2>/dev/null || true
 
       - name: Upload EBOOT Artifact
         uses: actions/upload-artifact@v4

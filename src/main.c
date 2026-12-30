@@ -2,6 +2,7 @@
 #include <psppower.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 #include "hal_video.h"
 #include "hal_audio.h"
 #include "hal_input.h"
@@ -11,7 +12,7 @@
 
 PSP_MODULE_INFO("CastlevaniaAdv", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
-PSP_HEAP_SIZE_KB(17408);
+PSP_HEAP_SIZE_KB(-1024);
 PSP_MAIN_THREAD_STACK_SIZE_KB(512);
 
 static volatile int running = 1;
@@ -39,6 +40,7 @@ int main(int argc, char *argv[]) {
         char *slash = strrchr(base_dir, '/');
         if (slash) {
             *slash = 0;
+            chdir(base_dir);
             sceIoChdir(base_dir);
         }
     }
@@ -55,9 +57,8 @@ int main(int argc, char *argv[]) {
     int screen_state = SCREEN_WARNING, state_timer = 0;
     int selected_game = GAME_COTM, widescreen = 0;
     float slide_offset = 0.0f;
-    char status_msg[128] = "";
-
-    menu_bgm_stop();
+    char status_msg[51] = "";
+    unsigned long long title_t0 = 0;
 
     while (running) {
         hal_input_poll();
@@ -75,46 +76,47 @@ int main(int argc, char *argv[]) {
             hal_video_render_fan_disclaimer(alpha);
             if (++state_timer >= 330 || (pressed & (GBA_KEY_A | GBA_KEY_START))) {
                 screen_state = SCREEN_TITLE;
-                state_timer = 0;
-                menu_bgm_set_game(3); // Musica exata do video na Tela Titulo
+                menu_bgm_set_game(3);
+                title_t0 = sceKernelGetSystemTimeWide();
             }
         } else if (screen_state == SCREEN_TITLE) {
-            hal_video_render_title(state_timer++);
+            unsigned long long elapsed = (unsigned long long)sceKernelGetSystemTimeWide() - title_t0;
+            hal_video_render_title((int)(elapsed * 60ULL / 1000000ULL));
             if (pressed & (GBA_KEY_A | GBA_KEY_START)) {
                 menu_bgm_play_sfx(2);
                 screen_state = SCREEN_CAROUSEL;
                 menu_bgm_set_game(selected_game);
             }
-        } else if (screen_state == SCREEN_CAROUSEL) {
+        } else {
             if (pressed & GBA_KEY_RIGHT) {
                 selected_game = (selected_game + 1) % GAME_COUNT;
                 slide_offset = 1.0f; status_msg[0] = '\0';
                 menu_bgm_play_sfx(1);
-                menu_bgm_set_game(selected_game);
             }
             if (pressed & GBA_KEY_LEFT) {
                 selected_game = (selected_game + GAME_COUNT - 1) % GAME_COUNT;
                 slide_offset = -1.0f; status_msg[0] = '\0';
                 menu_bgm_play_sfx(1);
-                menu_bgm_set_game(selected_game);
             }
             if (pressed & GBA_KEY_SELECT) {
                 menu_bgm_play_sfx(1);
                 widescreen = !widescreen;
             }
-            // Botao Bola (PSP_CTRL_CIRCLE -> PSP_EXTRA_QUICK_R) ou Quadrado volta para a Tela Titulo
             if (pressed & (GBA_KEY_B | PSP_EXTRA_QUICK_R)) {
                 menu_bgm_play_sfx(1);
                 screen_state = SCREEN_TITLE;
-                state_timer = 250;
+                title_t0 = (unsigned long long)sceKernelGetSystemTimeWide() - 60000000ULL;
                 menu_bgm_set_game(3);
+                continue;
             }
             if (pressed & GBA_KEY_A) {
                 menu_bgm_play_sfx(2);
                 if (rom_loader_load((GameIndex)selected_game, status_msg, sizeof(status_msg)) == 0) {
+                    hal_video_render_menu(selected_game, 0.0f, widescreen, status_msg);
+                    sceKernelDelayThread(200000);
                     menu_bgm_stop();
-                    gba_runner_start((GameIndex)selected_game, &widescreen, &running);
-                    status_msg[0] = '\0';
+                    if (gba_runner_start((GameIndex)selected_game, &widescreen, &running, status_msg, sizeof(status_msg)) == 0)
+                        status_msg[0] = '\0';
                     menu_bgm_set_game(selected_game);
                 }
             }
@@ -126,6 +128,5 @@ int main(int argc, char *argv[]) {
     menu_bgm_shutdown();
     hal_video_shutdown();
     rom_loader_shutdown();
-    sceKernelExitGame();
     return 0;
 }
