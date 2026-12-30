@@ -22,6 +22,12 @@ typedef struct {
 } TexVertex;
 
 typedef struct {
+    unsigned short u, v;
+    unsigned int color;
+    short x, y, z;
+} TexColorVertex;
+
+typedef struct {
     unsigned int color;
     short x, y, z;
 } ColorVertex;
@@ -156,7 +162,7 @@ void hal_video_render_menu(int selected_game, float slide_offset, int widescreen
 
     int shift = (int)(slide_offset * 290.0f);
 
-    // 1. Cards alinhados (CotM = Nathan/Dracula, HoD = Juste, AoS = Soma)
+    // 1. Cards HD do carrossel (0 = Nathan/CotM, 1 = Juste/HoD, 2 = Soma/AoS)
     for (int rel = -2; rel <= 2; rel++) {
         int cx = 240 + (rel * 290) + shift;
         if (cx < -160 || cx > 640) continue;
@@ -170,18 +176,21 @@ void hal_video_render_menu(int selected_game, float slide_offset, int widescreen
         draw_game_card(selected_game + rel, cx, 98, w, h, is_center);
     }
 
-    // 2. Logo 32-bit RGBA8888 com Alpha Blending suave (zero fundo, zero serrilhado)
+    // 2. Logo oficial suavizado (GU_PSM_8888 + GU_TFX_MODULATE + Alpha Blend real)
     int logo_cx = 240 + shift;
+    sceGuDisable(GU_ALPHA_TEST);
     sceGuEnable(GU_BLEND);
+    sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexMode(GU_PSM_8888, 0, 0, 0);
-    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
     sceGuTexImage(0, 256, 128, 256, get_logo_tex(selected_game));
-    TexVertex* lg_v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
-    lg_v[0].u = 0;   lg_v[0].v = 0;   lg_v[0].x = logo_cx - 128; lg_v[0].y = 118; lg_v[0].z = 0;
-    lg_v[1].u = 256; lg_v[1].v = 128; lg_v[1].x = logo_cx + 128; lg_v[1].y = 246; lg_v[1].z = 0;
-    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, lg_v);
+
+    TexColorVertex* lg_v = (TexColorVertex*)sceGuGetMemory(2 * sizeof(TexColorVertex));
+    lg_v[0].u = 0;   lg_v[0].v = 0;   lg_v[0].color = 0xFFFFFFFF; lg_v[0].x = logo_cx - 128; lg_v[0].y = 122; lg_v[0].z = 0;
+    lg_v[1].u = 256; lg_v[1].v = 128; lg_v[1].color = 0xFFFFFFFF; lg_v[1].x = logo_cx + 128; lg_v[1].y = 250; lg_v[1].z = 0;
+    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, lg_v);
 
     // 3. Setas laterais
     gu_draw_arrow(36, 98, -1);
