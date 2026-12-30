@@ -214,35 +214,64 @@ void hal_video_render_fan_disclaimer(float alpha) {
     sceGuSwapBuffers();
 }
 
+static uint16_t __attribute__((aligned(64))) title_frame_buf[256 * 144];
+static SceUID title_anim_fd = -1;
+static int title_loaded_idx = -1;
+
+static void load_title_frame(int idx) {
+    if (idx == title_loaded_idx) return;
+    if (title_anim_fd < 0) {
+        const char* paths[4] = {
+            "audio/title_anim.bin",
+            "ms0:/PSP/GAME/CastlevaniaAdv/audio/title_anim.bin",
+            "ef0:/PSP/GAME/CastlevaniaAdv/audio/title_anim.bin",
+            "/sdcard/Download/CastlevaniaAdv/audio/title_anim.bin"
+        };
+        for (int i = 0; i < 4; i++) {
+            title_anim_fd = sceIoOpen(paths[i], PSP_O_RDONLY, 0777);
+            if (title_anim_fd >= 0) break;
+        }
+    }
+    if (title_anim_fd >= 0) {
+        SceOff off = (SceOff)idx * (256 * 144 * 2);
+        sceIoLseek(title_anim_fd, off, PSP_SEEK_SET);
+        sceIoRead(title_anim_fd, title_frame_buf, 256 * 144 * 2);
+        sceKernelDcacheWritebackInvalidateAll();
+        title_loaded_idx = idx;
+    }
+}
+
 void hal_video_render_title(int timer) {
     sceGuStart(GU_DIRECT, gu_list);
     sceGuClearColor(0xFF000000);
     sceGuClear(GU_COLOR_BUFFER_BIT);
     sceGuDisable(GU_ALPHA_TEST);
 
-    int anim_end = (TITLE_FRAME_COUNT - 2) * 9;
+    int anim_end = (TITLE_FRAME_COUNT - 2) * 7;
     int frame_idx = TITLE_FRAME_COUNT - 1;
     if (timer < anim_end) {
-        frame_idx = timer / 9;
+        frame_idx = timer / 7;
     } else {
         frame_idx = (((timer - anim_end) / 26) % 2 == 0) ? (TITLE_FRAME_COUNT - 1) : (TITLE_FRAME_COUNT - 2);
     }
+
+    load_title_frame(frame_idx);
 
     sceGuDisable(GU_BLEND);
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexMode(GU_PSM_5551, 0, 0, 0);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-    sceGuTexImage(0, 256, 256, 256, title_frames[frame_idx]);
+    sceGuTexImage(0, 256, 256, 256, title_frame_buf);
 
     TexVertex* tv = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
     tv[0].u = 0;   tv[0].v = 0;   tv[0].x = 0;   tv[0].y = 0;   tv[0].z = 0;
     tv[1].u = 256; tv[1].v = 144; tv[1].x = 480; tv[1].y = 272; tv[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, tv);
 
-    if (timer < 20) {
+    if (timer < 18) {
         sceGuEnable(GU_BLEND);
-        gu_draw_rect(0, 0, 480, 272, apply_alpha(0xFF000000, 1.0f - (timer / 20.0f)));
+        gu_draw_rect(0, 0, 480, 272, apply_alpha(0xFF000000, 1.0f - (timer / 18.0f)));
         sceGuDisable(GU_BLEND);
     }
 
