@@ -1,12 +1,12 @@
 TARGET = CastlevaniaAdv
-OBJS = src/main.o src/hal_video.o
+OBJS = src/main.o src/hal_video.o src/hal_audio.o src/hal_input.o
 
 CFLAGS = -O2 -G0 -Wall -D_PSP_FW_VERSION=660
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
 ASFLAGS = $(CFLAGS)
 
 LIBDIR =
-LIBS = -lpspgu -lpspgum -lpspaudio -lpspctrl -lpsprtc -lpsppower -lm
+LIBS = -lpspgu -lpspgum -lpspaudio -lpspctrl -lpsprtc -lpsppower -lpspdebug -lm
 LDFLAGS =
 
 BUILD_PRX = 1

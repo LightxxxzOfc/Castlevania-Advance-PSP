@@ -1,14 +1,24 @@
 #include <pspkernel.h>
-#include <pspctrl.h>
+#include <pspdebug.h>
 #include <psppower.h>
+#include <stdio.h>
 #include "hal_video.h"
+#include "hal_audio.h"
+#include "hal_input.h"
 
 PSP_MODULE_INFO("CastlevaniaAdv", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 PSP_HEAP_SIZE_KB(20480);
 
 static int running = 1;
-static uint16_t test_fb[GBA_WIDTH * GBA_HEIGHT];
+static int selected_game = 0;
+static int widescreen = 0;
+
+static const char* game_titles[3] = {
+    "1. Castlevania: Circle of the Moon (2001)",
+    "2. Castlevania: Harmony of Dissonance (2002)",
+    "3. Castlevania: Aria of Sorrow (2003)"
+};
 
 int exit_callback(int arg1, int arg2, void *common) {
     running = 0;
@@ -28,32 +38,60 @@ int main(void) {
 
     scePowerSetClockFrequency(333, 333, 166);
 
-    hal_video_init();
+    hal_input_init();
+    hal_audio_init();
 
-    SceCtrlData pad;
-    int widescreen = 0;
-    int frame = 0;
+    // Inicializa tela de debug limpa para o Launcher inicial
+    pspDebugScreenInit();
 
     while (running) {
-        sceCtrlPeekBufferPositive(&pad, 1);
-        if (pad.Buttons & PSP_CTRL_SELECT) {
+        hal_input_poll();
+        uint16_t pressed = hal_input_just_pressed();
+
+        if (pressed & GBA_KEY_DOWN) {
+            selected_game = (selected_game + 1) % 3;
+        }
+        if (pressed & GBA_KEY_UP) {
+            selected_game = (selected_game + 2) % 3;
+        }
+        if (pressed & GBA_KEY_SELECT) {
             widescreen = !widescreen;
-            sceKernelDelayThread(200000);
         }
 
-        for (int y = 0; y < GBA_HEIGHT; y++) {
-            for (int x = 0; x < GBA_WIDTH; x++) {
-                uint16_t r = ((x + frame) >> 3) & 0x1F;
-                uint16_t b = ((y + frame) >> 3) & 0x1F;
-                test_fb[y * GBA_WIDTH + x] = 0x8000 | (b << 10) | r;
+        pspDebugScreenSetXY(0, 2);
+        pspDebugScreenSetTextColor(0x0000D7FF); // Dourado Castlevania
+        pspDebugScreenPrintf("  =====================================================\n");
+        pspDebugScreenPrintf("       CASTLEVANIA ADVANCE COLLECTION - PSP EDITION\n");
+        pspDebugScreenPrintf("  =====================================================\n\n");
+
+        pspDebugScreenSetTextColor(0x00CCCCCC);
+        pspDebugScreenPrintf("  Selecione o titulo para iniciar:\n\n");
+
+        for (int i = 0; i < 3; i++) {
+            if (i == selected_game) {
+                pspDebugScreenSetTextColor(0x0000FF00);
+                pspDebugScreenPrintf("   >> %s <<\n\n", game_titles[i]);
+            } else {
+                pspDebugScreenSetTextColor(0x00FFFFFF);
+                pspDebugScreenPrintf("      %s\n\n", game_titles[i]);
             }
         }
 
-        hal_video_render_frame(test_fb, widescreen);
-        frame++;
+        pspDebugScreenSetXY(0, 18);
+        pspDebugScreenSetTextColor(0x0088CCFF);
+        pspDebugScreenPrintf("  [CIMA/BAIXO] Escolher Jogo   [X] Iniciar   [SELECT] Tela: %s\n",
+                               widescreen ? "WIDESCREEN (16:9)" : "ORIGINAL (3:2)");
+
+        if (pressed & GBA_KEY_A) {
+            pspDebugScreenSetXY(3, 21);
+            pspDebugScreenSetTextColor(0x0000FFFF);
+            pspDebugScreenPrintf("Modulo selecionado: %s (Aguardando integracao do core...)", game_titles[selected_game]);
+        }
+
+        sceKernelDelayThread(16000);
     }
 
-    hal_video_shutdown();
+    hal_audio_shutdown();
     sceKernelExitGame();
     return 0;
 }
