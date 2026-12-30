@@ -7,9 +7,9 @@ cards = [
 ]
 
 logos = [
-    ("logo_cotm", "assets_raw/logo_cotm.jpeg", "white_jpeg"),
-    ("logo_hod",  "assets_raw/logo_hod.webp",  "native_alpha"),
-    ("logo_aos",  "assets_raw/logo_aos.webp",  "native_alpha"),
+    ("logo_cotm", "assets_raw/logo_cotm.jpeg", "white_jpeg",   (214, 80)),
+    ("logo_hod",  "assets_raw/logo_hod.webp",  "native_alpha", (250, 96)),
+    ("logo_aos",  "assets_raw/logo_aos.webp",  "native_alpha", (250, 96)),
 ]
 
 with open("src/assets/backgrounds.h", "w") as out:
@@ -17,7 +17,6 @@ with open("src/assets/backgrounds.h", "w") as out:
     for name, path, crop_nathan in cards:
         img = Image.open(path).convert("RGB")
         if crop_nathan:
-            # Corta exatamente antes do 'C' amarelo do logo que vem no canto do wallpaper
             w, h = img.size
             img = img.crop((0, 0, int(w * 0.54), h))
         img = img.resize((256, 256), Image.Resampling.LANCZOS)
@@ -34,7 +33,7 @@ with open("src/assets/backgrounds.h", "w") as out:
 
 with open("src/assets/logos.h", "w") as out:
     out.write("#ifndef LOGOS_H\n#define LOGOS_H\n\n#include <stdint.h>\n\n")
-    for name, path, mode in logos:
+    for name, path, mode, max_size in logos:
         raw = Image.open(path).convert("RGBA")
         if mode == "white_jpeg":
             w, h = raw.size
@@ -52,14 +51,12 @@ with open("src/assets/logos.h", "w") as out:
                         alpha = 255
                     px[x, y] = (r, g, b, alpha)
 
-        # Recorta a caixa exata do desenho pelo canal Alpha
         alpha_mask = raw.split()[3].point(lambda p: 255 if p > 25 else 0)
         bbox = alpha_mask.getbbox()
         if bbox:
             raw = raw.crop(bbox)
 
-        # Redimensiona proporcionalmente (214x80) para ficarem todos alinhados e legíveis
-        raw.thumbnail((214, 80), Image.Resampling.LANCZOS)
+        raw.thumbnail(max_size, Image.Resampling.LANCZOS)
         canvas = Image.new("RGBA", (256, 128), (0, 0, 0, 0))
         ox = (256 - raw.width) // 2
         oy = (128 - raw.height) // 2
@@ -76,4 +73,4 @@ with open("src/assets/logos.h", "w") as out:
         out.write("};\n\n")
     out.write("#endif\n")
 
-print("Logos WebP transparentes e Cards HD gerados com sucesso!")
+print("Logos AoS e HoD ampliados em 20%!")

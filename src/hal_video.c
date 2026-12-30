@@ -150,6 +150,7 @@ void hal_video_init(void) {
 }
 
 void hal_video_render_menu(int selected_game, float slide_offset, int widescreen, const char* status_msg) {
+    (void)widescreen;
     sceGuStart(GU_DIRECT, gu_list);
     sceGuClearColor(0xFF140808);
     sceGuClear(GU_COLOR_BUFFER_BIT);
@@ -158,27 +159,24 @@ void hal_video_render_menu(int selected_game, float slide_offset, int widescreen
     sceGuDisable(GU_ALPHA_TEST);
 
     gu_draw_rect(0, 0, 480, 272, 0xFF160B0C);
-    gu_draw_rect(0, 178, 480, 3, 0xFFCC3399);
+    gu_draw_rect(0, 182, 480, 3, 0xFFCC3399);
 
     int shift = (int)(slide_offset * 290.0f);
 
-    // 1. Cards HD do carrossel (0 = Nathan/CotM, 1 = Juste/HoD, 2 = Soma/AoS)
     for (int rel = -2; rel <= 2; rel++) {
         int cx = 240 + (rel * 290) + shift;
         if (cx < -160 || cx > 640) continue;
 
         float dist = fabsf((float)(cx - 240) / 290.0f);
         if (dist > 1.0f) dist = 1.0f;
-        int w = (int)(264.0f - dist * 54.0f);
-        int h = (int)(152.0f - dist * 32.0f);
+        int w = (int)(274.0f - dist * 56.0f);
+        int h = (int)(160.0f - dist * 34.0f);
         int is_center = (dist < 0.25f);
 
-        draw_game_card(selected_game + rel, cx, 98, w, h, is_center);
+        draw_game_card(selected_game + rel, cx, 102, w, h, is_center);
     }
 
-    // 2. Logo oficial suavizado (GU_PSM_8888 + GU_TFX_MODULATE + Alpha Blend real)
     int logo_cx = 240 + shift;
-    sceGuDisable(GU_ALPHA_TEST);
     sceGuEnable(GU_BLEND);
     sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
     sceGuEnable(GU_TEXTURE_2D);
@@ -188,26 +186,16 @@ void hal_video_render_menu(int selected_game, float slide_offset, int widescreen
     sceGuTexImage(0, 256, 128, 256, get_logo_tex(selected_game));
 
     TexColorVertex* lg_v = (TexColorVertex*)sceGuGetMemory(2 * sizeof(TexColorVertex));
-    lg_v[0].u = 0;   lg_v[0].v = 0;   lg_v[0].color = 0xFFFFFFFF; lg_v[0].x = logo_cx - 128; lg_v[0].y = 122; lg_v[0].z = 0;
-    lg_v[1].u = 256; lg_v[1].v = 128; lg_v[1].color = 0xFFFFFFFF; lg_v[1].x = logo_cx + 128; lg_v[1].y = 250; lg_v[1].z = 0;
+    lg_v[0].u = 0;   lg_v[0].v = 0;   lg_v[0].color = 0xFFFFFFFF; lg_v[0].x = logo_cx - 128; lg_v[0].y = 128; lg_v[0].z = 0;
+    lg_v[1].u = 256; lg_v[1].v = 128; lg_v[1].color = 0xFFFFFFFF; lg_v[1].x = logo_cx + 128; lg_v[1].y = 256; lg_v[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, lg_v);
 
-    // 3. Setas laterais
-    gu_draw_arrow(36, 98, -1);
-    gu_draw_arrow(444, 98, 1);
-
-    // 4. Barras superior e inferior
-    gu_draw_rect(0, 0, 480, 18, 0xAA000000);
-    gu_draw_text(14, 5, "CASTLEVANIA ADVANCE COLLECTION", 0xFFDDDDFF);
-    gu_draw_text(388, 5, "[PT-BR]", 0xFF00FF88);
-
-    gu_draw_rect(0, 252, 480, 20, 0xCC000000);
-    gu_draw_text(14, 258, "[< / >] Trocar Jogo   [X] Iniciar   [SELECT] Tela:", 0xFFCCCCCC);
-    gu_draw_text(422, 258, widescreen ? "16:9" : "3:2", 0xFF00FF88);
+    gu_draw_arrow(36, 102, -1);
+    gu_draw_arrow(444, 102, 1);
 
     if (status_msg && status_msg[0] != '\0') {
-        gu_draw_rect(40, 232, 400, 16, 0xCC0A0A14);
-        gu_draw_text(48, 236, status_msg, 0xFF00FFFF);
+        gu_draw_rect(40, 246, 400, 18, 0xCC0A0A14);
+        gu_draw_text(48, 251, status_msg, 0xFF00FFFF);
     }
 
     sceGuDisable(GU_BLEND);
@@ -215,6 +203,39 @@ void hal_video_render_menu(int selected_game, float slide_offset, int widescreen
     sceGuSync(0, 0);
     sceDisplayWaitVblankStart();
     sceGuSwapBuffers();
+}
+
+void hal_video_draw_gadget(int soul_type, int unlocked, const char* drop_name) {
+    sceGuStart(GU_DIRECT, gu_list);
+    sceGuEnable(GU_BLEND);
+    gu_draw_rect(6, 6, 172, 26, 0xCC10101C);
+    gu_draw_rect(6, 6, 172, 2, 0xFFCC3399);
+
+    unsigned int orb_col = 0xFF3333EE;
+    if (soul_type == 1) orb_col = 0xFFEE6622;
+    else if (soul_type == 2) orb_col = 0xFF22CCEE;
+    else if (soul_type == 3) orb_col = 0xFFDD44CC;
+
+    gu_draw_rect(12, 13, 12, 12, 0xFFFFFFFF);
+    gu_draw_rect(14, 15, 8, 8, orb_col);
+
+    gu_draw_text(30, 15, unlocked ? drop_name : "???", unlocked ? 0xFFFFFFFF : 0xFFAAAAAA);
+
+    sceGuDisable(GU_BLEND);
+    sceGuFinish();
+    sceGuSync(0, 0);
+}
+
+void hal_video_draw_achievement(const char* title, const char* desc) {
+    sceGuStart(GU_DIRECT, gu_list);
+    sceGuEnable(GU_BLEND);
+    gu_draw_rect(250, 8, 222, 34, 0xE0141022);
+    gu_draw_rect(250, 8, 222, 2, 0xFF00D7FF);
+    gu_draw_text(258, 13, title, 0xFF00D7FF);
+    gu_draw_text(258, 26, desc, 0xFFFFFFFF);
+    sceGuDisable(GU_BLEND);
+    sceGuFinish();
+    sceGuSync(0, 0);
 }
 
 void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
