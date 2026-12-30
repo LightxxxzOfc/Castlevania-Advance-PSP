@@ -2,7 +2,6 @@
 #include "hal_video.h"
 #include "hal_audio.h"
 #include "hal_input.h"
-#include "steam_features.h"
 #include <pspkernel.h>
 #include <string.h>
 #include <stdio.h>
@@ -51,7 +50,6 @@ static void on_video_refresh(const void* data, unsigned width, unsigned height, 
         }
     }
     hal_video_render_frame(frame_conv, current_widescreen);
-    steam_features_render_overlay();
 }
 
 static size_t on_audio_batch(const int16_t* data, size_t frames) {
@@ -140,9 +138,7 @@ void gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_ru
     }
 
     load_sram(game);
-    steam_features_init(game);
 
-    const uint8_t* ewram = (const uint8_t*)retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
     int save_counter = 0;
 
     while (*app_running) {
@@ -150,7 +146,6 @@ void gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_ru
 
         if (just & PSP_EXTRA_MENU) {
             save_sram(game);
-            steam_features_save();
             break;
         }
 
@@ -160,7 +155,6 @@ void gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_ru
         }
 
         retro_run();
-        steam_features_update(ewram, NULL);
 
         if (++save_counter >= 600) {
             save_sram(game);
