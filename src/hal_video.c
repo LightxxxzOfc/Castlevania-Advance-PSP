@@ -132,10 +132,10 @@ static void draw_game_card(int game_idx, int center_x, int center_y, int w, int 
     sceGuTexMode(GU_PSM_5551, 0, 0, 0);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-    sceGuTexImage(0, 512, 512, 512, get_card_tex(game_idx));
+    sceGuTexImage(0, 256, 256, 256, get_card_tex(game_idx));
     TexVertex* v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
     v[0].u = 0; v[0].v = 0; v[0].x = x0; v[0].y = y0; v[0].z = 0;
-    v[1].u = 512; v[1].v = 512; v[1].x = x0 + w; v[1].y = y0 + h; v[1].z = 0;
+    v[1].u = 256; v[1].v = 256; v[1].x = x0 + w; v[1].y = y0 + h; v[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
     if (!is_center) {
         sceGuEnable(GU_BLEND);
@@ -245,10 +245,10 @@ void hal_video_render_title(int timer) {
     sceGuClear(GU_COLOR_BUFFER_BIT);
     sceGuDisable(GU_ALPHA_TEST);
 
-    int anim_end = (TITLE_FRAME_COUNT - 2) * 2;
+    int anim_end = (TITLE_FRAME_COUNT - 2) * 7;
     int frame_idx = TITLE_FRAME_COUNT - 1;
     if (timer < anim_end) {
-        frame_idx = timer / 2;
+        frame_idx = timer / 7;
     } else {
         frame_idx = (((timer - anim_end) / 24) % 2 == 0) ? (TITLE_FRAME_COUNT - 1) : (TITLE_FRAME_COUNT - 2);
     }

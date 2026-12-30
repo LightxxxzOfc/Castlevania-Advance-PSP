@@ -67,8 +67,11 @@ static void core_log(int level, const char* fmt, ...) {
     core_error[strcspn(core_error, "\r\n")] = 0;
 }
 
+static int skip_toggle = 0;
+
 static void on_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
     if (!data) return;
+    if ((skip_toggle ^= 1) == 0) return;
     const uint16_t* src = (const uint16_t*)data;
     int stride = (int)(pitch / 2);
     for (unsigned y = 0; y < GBA_HEIGHT && y < height; y++) {
@@ -222,7 +225,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
                 pause_yes = 1;
                 continue;
             }
-            if (++save_counter >= 600) { save_sram(game); save_counter = 0; }
+            (void)save_counter;
         } else {
             uint16_t k = hal_input_poll();
             uint16_t just = k & ~last_keys;

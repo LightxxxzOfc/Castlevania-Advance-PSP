@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #define PSP_AUDIO_FREQ 44100
-#define AUDIO_BUFFER_SAMPLES 1024
+#define AUDIO_BUFFER_SAMPLES 512
 
 void hal_audio_init(void);
 void hal_audio_shutdown(void);

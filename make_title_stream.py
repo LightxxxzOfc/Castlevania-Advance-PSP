@@ -7,9 +7,8 @@ BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 for f in os.listdir("."):
     if re.fullmatch(r"vf_(\d+|on)\.png", f): os.remove(f)
 
-# 30 FPS cravados de 1.2s a 5.8s (entrada completa ate o logo estabilizar) + frame final em 6.2s
-subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "1.2", "-t", "4.6", "-i", VIDEO,
-                "-vf", "fps=30,scale=480:272:flags=lanczos", "vf_%03d.png"], check=True)
+subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "1.2", "-t", "4.5", "-i", VIDEO,
+                "-vf", "fps=8,scale=480:272:flags=lanczos", "vf_%03d.png"], check=True)
 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "6.2", "-i", VIDEO,
                 "-frames:v", "1", "-vf", "scale=480:272:flags=lanczos", "vf_on.png"], check=True)
 
@@ -25,11 +24,9 @@ def process_hd(img):
 intro = [process_hd(Image.open(f).convert("RGB")) for f in files]
 base_62 = process_hd(Image.open("vf_on.png").convert("RGB"))
 
-# Frame OFF = frame 6.2s (com "Castlevania ADVANCE COLLECTION" 100% visivel!) com o texto antigo apagado suavemente
 off_clean = base_62.copy()
 off_clean.paste(intro[-1].crop((260, 174, 414, 196)), (260, 174))
 
-# Frame ON = mesmo frame 6.2s com "PRESS ANY BUTTON" 100% branco opaco e borda dupla nitida
 on_clean = off_clean.copy()
 draw = ImageDraw.Draw(on_clean)
 try:
@@ -66,4 +63,4 @@ with open("src/assets/title_screen.h", "w") as f:
     f.write(f"#ifndef TITLE_SCREEN_H\n#define TITLE_SCREEN_H\n#define TITLE_FRAME_COUNT {len(frames)}\n#endif\n")
 
 for p in files + ["vf_on.png"]: os.remove(p)
-print(f"TITLE 30FPS HD OK ({len(frames)} frames)")
+print(f"TITLE STREAM ENXUTO OK ({len(frames)} frames)")

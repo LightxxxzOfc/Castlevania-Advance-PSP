@@ -15,13 +15,13 @@ with open("src/assets/backgrounds.h", "w") as out:
         if crop_nathan:
             w, h = img.size
             img = img.crop((0, 0, int(w * 0.54), h))
-        img = img.resize((512, 512), Image.Resampling.LANCZOS)
-        img = img.filter(ImageFilter.UnsharpMask(radius=1.1, percent=130, threshold=2))
+        img = img.resize((256, 256), Image.Resampling.LANCZOS)
+        img = img.filter(ImageFilter.UnsharpMask(radius=1.0, percent=135, threshold=2))
         img = ImageEnhance.Contrast(img).enhance(1.06)
-        out.write(f"static const uint16_t __attribute__((aligned(64))) {name}_tex[512 * 512] = {{\n")
+        out.write(f"static const uint16_t __attribute__((aligned(64))) {name}_tex[256 * 256] = {{\n")
         vals = []
         for i, (r, g, b) in enumerate(img.getdata()):
-            x, y = i % 512, i // 512
+            x, y = i % 256, i // 256
             t = lut[BAYER[y & 3][x & 3]]
             c = 0x8000 | (t[b] << 10) | (t[g] << 5) | t[r]
             vals.append(f"0x{c:04X}")
