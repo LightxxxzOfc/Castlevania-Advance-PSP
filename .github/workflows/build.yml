@@ -23,7 +23,7 @@ jobs:
 
       - name: Build and Sign EBOOT.PBP for Real PSP Hardware
         run: |
-          sed -i "s/0x2000000/0x1000000/g" core_gba/src/gba.cpp core_gba/src/memory.cpp 2>/dev/null || true
+          sed -i 's/0x2000000/0x1000000/g' core_gba/src/gba.cpp core_gba/src/memory.cpp core_gba/libretro/libretro.cpp 2>/dev/null || true
           make -j$(nproc)
           if command -v psp-packer >/dev/null 2>&1; then
             psp-packer EBOOT.PBP || true
