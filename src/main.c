@@ -1,6 +1,7 @@
 #include <pspkernel.h>
 #include <psppower.h>
 #include <stdio.h>
+#include <string.h>
 #include "hal_video.h"
 #include "hal_audio.h"
 #include "hal_input.h"
@@ -29,7 +30,18 @@ int callback_thread(SceSize args, void *argp) {
     return 0;
 }
 
-int main(void) {
+int main(int argc, char *argv[]) {
+    if (argc > 0 && argv[0]) {
+        char base_dir[256];
+        strncpy(base_dir, argv[0], sizeof(base_dir) - 1);
+        base_dir[sizeof(base_dir) - 1] = 0;
+        char *slash = strrchr(base_dir, '/');
+        if (slash) {
+            *slash = 0;
+            sceIoChdir(base_dir);
+        }
+    }
+
     int thid = sceKernelCreateThread("update_thread", callback_thread, 0x11, 0xFA0, 0, 0);
     if (thid >= 0) sceKernelStartThread(thid, 0, 0);
 
@@ -63,10 +75,12 @@ int main(void) {
             if (++state_timer >= 330 || (pressed & (GBA_KEY_A | GBA_KEY_START))) {
                 screen_state = SCREEN_TITLE;
                 state_timer = 0;
+                menu_bgm_set_game(GAME_AOS);
             }
         } else if (screen_state == SCREEN_TITLE) {
             hal_video_render_title(state_timer++);
             if (pressed & (GBA_KEY_A | GBA_KEY_START)) {
+                menu_bgm_play_sfx(2);
                 screen_state = SCREEN_CAROUSEL;
                 menu_bgm_set_game(selected_game);
             }
@@ -74,16 +88,27 @@ int main(void) {
             if (pressed & GBA_KEY_RIGHT) {
                 selected_game = (selected_game + 1) % GAME_COUNT;
                 slide_offset = 1.0f; status_msg[0] = '\0';
+                menu_bgm_play_sfx(1);
                 menu_bgm_set_game(selected_game);
             }
             if (pressed & GBA_KEY_LEFT) {
                 selected_game = (selected_game + GAME_COUNT - 1) % GAME_COUNT;
                 slide_offset = -1.0f; status_msg[0] = '\0';
+                menu_bgm_play_sfx(1);
                 menu_bgm_set_game(selected_game);
             }
-            if (pressed & GBA_KEY_SELECT) widescreen = !widescreen;
-            if (pressed & GBA_KEY_B) { menu_bgm_stop(); screen_state = SCREEN_TITLE; state_timer = 0; }
+            if (pressed & GBA_KEY_SELECT) {
+                menu_bgm_play_sfx(1);
+                widescreen = !widescreen;
+            }
+            if (pressed & GBA_KEY_B) {
+                menu_bgm_play_sfx(1);
+                screen_state = SCREEN_TITLE;
+                state_timer = 0;
+                menu_bgm_set_game(GAME_AOS);
+            }
             if (pressed & GBA_KEY_A) {
+                menu_bgm_play_sfx(2);
                 if (rom_loader_load((GameIndex)selected_game, status_msg, sizeof(status_msg)) == 0) {
                     menu_bgm_stop();
                     gba_runner_start((GameIndex)selected_game, &widescreen, &running);

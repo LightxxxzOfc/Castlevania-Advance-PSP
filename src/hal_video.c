@@ -2,6 +2,7 @@
 #include "rom_loader.h"
 #include "assets/backgrounds.h"
 #include "assets/logos.h"
+#include "assets/title_screen.h"
 #include "assets/font8x8.h"
 #include <pspkernel.h>
 #include <pspdisplay.h>
@@ -215,65 +216,30 @@ void hal_video_render_fan_disclaimer(float alpha) {
 
 void hal_video_render_title(int blink_timer) {
     sceGuStart(GU_DIRECT, gu_list);
-    sceGuClearColor(0xFF07060A);
+    sceGuClearColor(0xFF08070D);
     sceGuClear(GU_COLOR_BUFFER_BIT);
 
-    // 1. Arte do Soma Cruz (Aria of Sorrow) no lado esquerdo, igual a tela titulo original
     sceGuDisable(GU_BLEND);
+    sceGuDisable(GU_ALPHA_TEST);
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexMode(GU_PSM_5551, 0, 0, 0);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-    sceGuTexImage(0, 256, 256, 256, card_aos_tex);
-    TexVertex* bg = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
-    bg[0].u = 0;   bg[0].v = 0;   bg[0].x = 0;   bg[0].y = 0;   bg[0].z = 0;
-    bg[1].u = 256; bg[1].v = 256; bg[1].x = 270; bg[1].y = 272; bg[1].z = 0;
-    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, bg);
+    sceGuTexImage(0, 512, 512, 512, title_bg_tex);
 
-    // 2. Degrade escuro da direita para a esquerda fundindo a arte no ceu noturno
-    sceGuEnable(GU_BLEND);
-    gu_draw_grad_rect(170, 0, 120, 272, 0x0008070C, 0xFF08070C);
-    // Ajuste horizontal do degrade
-    sceGuDisable(GU_TEXTURE_2D);
-    ColorVertex* fv = (ColorVertex*)sceGuGetMemory(4 * sizeof(ColorVertex));
-    fv[0].color = 0x0008070C; fv[0].x = 160; fv[0].y = 0;   fv[0].z = 0;
-    fv[1].color = 0xFF08070C; fv[1].x = 265; fv[1].y = 0;   fv[1].z = 0;
-    fv[2].color = 0x0008070C; fv[2].x = 160; fv[2].y = 272; fv[2].z = 0;
-    fv[3].color = 0xFF08070C; fv[3].x = 265; fv[3].y = 272; fv[3].z = 0;
-    sceGuDrawArray(GU_TRIANGLE_STRIP, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 4, 0, fv);
-    gu_draw_rect(265, 0, 215, 272, 0xFF08070C);
+    TexVertex* tv = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
+    tv[0].u = 0;   tv[0].v = 0;   tv[0].x = 0;   tv[0].y = 0;   tv[0].z = 0;
+    tv[1].u = 480; tv[1].v = 272; tv[1].x = 480; tv[1].y = 272; tv[1].z = 0;
+    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, tv);
 
-    // 3. Lua crescente dourada (estilo Castlevania Advance Collection)
-    gu_draw_rect(252, 42, 42, 42, 0x3333AADD);
-    gu_draw_rect(256, 46, 34, 34, 0xFF44BBEE);
-    gu_draw_rect(266, 42, 30, 34, 0xFF08070C);
-
-    // 4. Silhueta detalhada do Castelo de Dracula
-    gu_draw_rect(248, 120, 96, 152, 0xFF030306);
-    gu_draw_rect(262, 86,  14, 38,  0xFF030306);
-    gu_draw_rect(296, 72,  18, 52,  0xFF030306);
-    gu_draw_rect(322, 94,  14, 30,  0xFF030306);
-    gu_draw_rect(278, 102, 16, 22,  0xFF030306);
-
-    // 5. Titulo "Castlevania" em vermelho carmesim + "ADVANCE COLLECTION"
-    gu_draw_text_scale(226, 86,  "Castlevania", 0xFF050202, 2, 3);
-    gu_draw_text_scale(224, 84,  "Castlevania", 0xFF2828EE, 2, 3);
-
-    gu_draw_rect(240, 113, 188, 1, 0xFF55AADD);
-    gu_draw_text_scale(264, 118, "ADVANCE",    0xFF55BBEE, 2, 2);
-    gu_draw_text_scale(254, 138, "COLLECTION", 0xFFF2F6FF, 2, 1);
-    gu_draw_rect(240, 150, 188, 1, 0xFF55AADD);
-
-    // 6. Texto piscando "PRESSIONE START" com sombra
     if ((blink_timer / 24) % 2 == 0) {
-        gu_draw_text_scale(275, 184, "PRESSIONE START", 0xFF000000, 1, 1);
-        gu_draw_text_scale(274, 183, "PRESSIONE START", 0xFFFFFFFF, 1, 1);
+        gu_draw_text_scale(301, 179, "PRESSIONE START", 0xFF000000, 1, 1);
+        gu_draw_text_scale(300, 178, "PRESSIONE START", 0xFFFFFFFF, 1, 1);
     }
 
-    gu_draw_text(224, 250, "PORT BY @LightxzSSS", 0xFF99AABB);
-    gu_draw_text(426, 250, "1.0.0", 0xFFCCCCCC);
+    gu_draw_text(256, 252, "PORT BY @LightxzSSS", 0xFF99AABB);
+    gu_draw_text(432, 252, "1.0.0", 0xFFCCCCCC);
 
-    sceGuDisable(GU_BLEND);
     sceGuFinish();
     sceGuSync(0, 0);
     sceDisplayWaitVblankStart();

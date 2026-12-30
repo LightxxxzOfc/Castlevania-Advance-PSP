@@ -2,6 +2,7 @@
 #include <pspkernel.h>
 #include <pspaudio.h>
 #include <string.h>
+#include <math.h>
 
 #define BGM_SAMPLES 1024
 #define MAX_SECONDS 30
@@ -10,16 +11,34 @@
 static volatile int bgm_running = 0;
 static volatile int bgm_active = 0;
 static volatile int target_game = 0;
+static volatile int sfx_type = 0;
+static volatile int sfx_pos = 0;
 static int current_game = -1;
 static SceUID bgm_thread_id = -1;
 
-static const char* theme_paths[3] = {
-    "audio/theme_cotm.wav",
-    "audio/theme_hod.wav",
-    "audio/theme_aos.wav"
+static const char* theme_names[3] = {
+    "theme_cotm.wav",
+    "theme_hod.wav",
+    "theme_aos.wav"
 };
 
 static int16_t __attribute__((aligned(64))) mix_buf[2][BGM_SAMPLES * 2];
+
+static SceUID open_theme_wav(int idx) {
+    const char* prefixes[3] = {
+        "audio/",
+        "ms0:/PSP/GAME/CastlevaniaAdv/audio/",
+        "ef0:/PSP/GAME/CastlevaniaAdv/audio/"
+    };
+    char path[128];
+    for (int p = 0; p < 3; p++) {
+        strcpy(path, prefixes[p]);
+        strcat(path, theme_names[idx]);
+        SceUID fd = sceIoOpen(path, PSP_O_RDONLY, 0777);
+        if (fd >= 0) return fd;
+    }
+    return -1;
+}
 
 static SceOff find_wav_data_offset(SceUID fd) {
     uint8_t hdr[512];
@@ -33,6 +52,32 @@ static SceOff find_wav_data_offset(SceUID fd) {
     return 44;
 }
 
+static void mix_menu_sfx(int16_t* out, int count) {
+    int type = sfx_type;
+    if (type == 0) return;
+    int pos = sfx_pos;
+    int dur = (type == 1) ? 3800 : 9500;
+    for (int i = 0; i < count; i++) {
+        if (pos >= dur) { sfx_type = 0; break; }
+        float t = (float)pos / 44100.0f;
+        float env = 1.0f - ((float)pos / (float)dur);
+        env *= env;
+        float val = 0.0f;
+        if (type == 1) {
+            float f = (pos < 1400) ? 987.77f : 1318.51f;
+            val = sinf(6.283185f * f * t) * env * 9500.0f;
+        } else {
+            val = (sinf(6.283185f * 587.33f * t) + 0.7f * sinf(6.283185f * 880.0f * t) + 0.5f * sinf(6.283185f * 1174.66f * t)) * env * 6500.0f;
+        }
+        int32_t l = (int32_t)out[i * 2] + (int32_t)val;
+        int32_t r = (int32_t)out[i * 2 + 1] + (int32_t)val;
+        out[i * 2]     = (l > 32767) ? 32767 : ((l < -32768) ? -32768 : (int16_t)l);
+        out[i * 2 + 1] = (r > 32767) ? 32767 : ((r < -32768) ? -32768 : (int16_t)r);
+        pos++;
+    }
+    sfx_pos = pos;
+}
+
 static int bgm_worker_thread(SceSize args, void* argp) {
     (void)args; (void)argp;
     int ch = -1;
@@ -43,26 +88,23 @@ static int bgm_worker_thread(SceSize args, void* argp) {
     int buf_idx = 0;
 
     while (bgm_running) {
-        if (!bgm_active) {
+        if (!bgm_active && sfx_type == 0) {
             if (fd >= 0) { sceIoClose(fd); fd = -1; }
             if (ch >= 0) { sceAudioChRelease(ch); ch = -1; }
             current_game = -1;
             volume = 0.0f;
-            sceKernelDelayThread(30000);
+            sceKernelDelayThread(20000);
             continue;
         }
 
         if (ch < 0) {
             ch = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, BGM_SAMPLES, PSP_AUDIO_FORMAT_STEREO);
-            if (ch < 0) {
-                sceKernelDelayThread(30000);
-                continue;
-            }
+            if (ch < 0) { sceKernelDelayThread(20000); continue; }
         }
 
-        if (current_game != target_game) {
+        if (bgm_active && current_game != target_game) {
             if (fd >= 0 && volume > 0.05f) {
-                volume -= 0.15f;
+                volume -= 0.18f;
                 if (volume < 0.0f) volume = 0.0f;
             } else {
                 if (fd >= 0) { sceIoClose(fd); fd = -1; }
@@ -70,14 +112,14 @@ static int bgm_worker_thread(SceSize args, void* argp) {
                 samples_played = 0;
                 volume = 0.0f;
                 if (current_game >= 0 && current_game < 3) {
-                    fd = sceIoOpen(theme_paths[current_game], PSP_O_RDONLY, 0777);
+                    fd = open_theme_wav(current_game);
                     if (fd >= 0) {
                         data_offset = find_wav_data_offset(fd);
                         sceIoLseek(fd, data_offset, PSP_SEEK_SET);
                     }
                 }
             }
-        } else {
+        } else if (bgm_active) {
             if (samples_played >= MAX_SAMPLES_30S) {
                 if (fd >= 0) sceIoLseek(fd, data_offset, PSP_SEEK_SET);
                 samples_played = 0;
@@ -94,7 +136,7 @@ static int bgm_worker_thread(SceSize args, void* argp) {
         int16_t* out = mix_buf[buf_idx];
         memset(out, 0, BGM_SAMPLES * 2 * sizeof(int16_t));
 
-        if (fd >= 0) {
+        if (bgm_active && fd >= 0) {
             int bytes_needed = BGM_SAMPLES * 2 * sizeof(int16_t);
             int r = sceIoRead(fd, out, bytes_needed);
             if (r < bytes_needed) {
@@ -104,13 +146,13 @@ static int bgm_worker_thread(SceSize args, void* argp) {
             } else {
                 samples_played += BGM_SAMPLES;
             }
-
             int ivol = (int)(volume * 256.0f);
             for (int i = 0; i < BGM_SAMPLES * 2; i++) {
                 out[i] = (int16_t)((out[i] * ivol) >> 8);
             }
         }
 
+        mix_menu_sfx(out, BGM_SAMPLES);
         sceAudioOutputPannedBlocking(ch, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX, out);
         buf_idx ^= 1;
     }
@@ -133,8 +175,14 @@ void menu_bgm_set_game(int game_idx) {
     bgm_active = 1;
 }
 
+void menu_bgm_play_sfx(int sfx_id) {
+    sfx_pos = 0;
+    sfx_type = sfx_id;
+}
+
 void menu_bgm_stop(void) {
     bgm_active = 0;
+    sfx_type = 0;
 }
 
 void menu_bgm_shutdown(void) {
