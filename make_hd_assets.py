@@ -1,15 +1,15 @@
-from PIL import Image, ImageFilter
+from PIL import Image
 
 cards = [
-    ("card_cotm", "assets_raw/hd_cotm.jpg", True),   # True = recorta o lado esquerdo/centro para não duplicar o logo que vem no canto direito
+    ("card_cotm", "assets_raw/hd_cotm.jpg", True),
     ("card_hod",  "assets_raw/hd_hod.jpg",  False),
     ("card_aos",  "assets_raw/hd_aos.jpg",  False),
 ]
 
 logos = [
-    ("logo_cotm", "assets_raw/logo_cotm.jpeg", "white"),
-    ("logo_hod",  "assets_raw/logo_hod.jpeg",  "white"),
-    ("logo_aos",  "assets_raw/logo_aos.jpeg",  "black"),
+    ("logo_cotm", "assets_raw/logo_cotm.jpeg", "white_jpeg"),
+    ("logo_hod",  "assets_raw/logo_hod.webp",  "native_alpha"),
+    ("logo_aos",  "assets_raw/logo_aos.webp",  "native_alpha"),
 ]
 
 with open("src/assets/backgrounds.h", "w") as out:
@@ -17,9 +17,9 @@ with open("src/assets/backgrounds.h", "w") as out:
     for name, path, crop_nathan in cards:
         img = Image.open(path).convert("RGB")
         if crop_nathan:
-            # Foca no Nathan Graves e no castelo ao fundo (evita o logo pequeno do canto direito do wallpaper)
+            # Corta exatamente antes do 'C' amarelo do logo que vem no canto do wallpaper
             w, h = img.size
-            img = img.crop((0, 0, int(w * 0.65), h))
+            img = img.crop((0, 0, int(w * 0.54), h))
         img = img.resize((256, 256), Image.Resampling.LANCZOS)
         out.write(f"static const uint16_t __attribute__((aligned(64))) {name}_tex[256 * 256] = {{\n")
         for y in range(256):
@@ -36,14 +36,12 @@ with open("src/assets/logos.h", "w") as out:
     out.write("#ifndef LOGOS_H\n#define LOGOS_H\n\n#include <stdint.h>\n\n")
     for name, path, mode in logos:
         raw = Image.open(path).convert("RGBA")
-        w, h = raw.size
-        px = raw.load()
-
-        for y in range(h):
-            for x in range(w):
-                r, g, b, _ = px[x, y]
-                if mode == "white":
-                    # Remove branco e cinza claro JPEG (qualquer canal muito alto e baixa saturação)
+        if mode == "white_jpeg":
+            w, h = raw.size
+            px = raw.load()
+            for y in range(h):
+                for x in range(w):
+                    r, g, b, _ = px[x, y]
                     lum = (r + g + b) / 3.0
                     sat = max(r, g, b) - min(r, g, b)
                     if lum > 190 and sat < 45:
@@ -52,25 +50,16 @@ with open("src/assets/logos.h", "w") as out:
                         alpha = int(((190 - lum) / 25.0) * 255)
                     else:
                         alpha = 255
-                else:
-                    # Remove fundo preto do Aria of Sorrow com transição suave
-                    lum = (r + g + b) / 3.0
-                    if lum < 30:
-                        alpha = 0
-                    elif lum < 55:
-                        alpha = int(((lum - 30) / 25.0) * 255)
-                    else:
-                        alpha = 255
-                px[x, y] = (r, g, b, alpha)
+                    px[x, y] = (r, g, b, alpha)
 
-        # Recorta a área útil do logo
-        alpha_mask = raw.split()[3].point(lambda p: 255 if p > 30 else 0)
+        # Recorta a caixa exata do desenho pelo canal Alpha
+        alpha_mask = raw.split()[3].point(lambda p: 255 if p > 25 else 0)
         bbox = alpha_mask.getbbox()
         if bbox:
             raw = raw.crop(bbox)
 
-        # Redimensiona proporcionalmente (máximo 214x78) para ficar legível sem cobrir o personagem
-        raw.thumbnail((214, 78), Image.Resampling.LANCZOS)
+        # Redimensiona proporcionalmente (214x80) para ficarem todos alinhados e legíveis
+        raw.thumbnail((214, 80), Image.Resampling.LANCZOS)
         canvas = Image.new("RGBA", (256, 128), (0, 0, 0, 0))
         ox = (256 - raw.width) // 2
         oy = (128 - raw.height) // 2
@@ -87,4 +76,4 @@ with open("src/assets/logos.h", "w") as out:
         out.write("};\n\n")
     out.write("#endif\n")
 
-print("Assets HD e Logos sem fundo gerados com sucesso!")
+print("Logos WebP transparentes e Cards HD gerados com sucesso!")
