@@ -9,5 +9,6 @@
 void hal_video_init(void);
 void hal_video_shutdown(void);
 void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen);
+void hal_video_render_menu(int selected_game, int widescreen, const char* status_msg);
 
 #endif
