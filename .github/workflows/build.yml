@@ -16,7 +16,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Fetch lightweight GBA core
-        run: git clone --depth 1 https://githttps://hub.com core_gba
+        uses: actions/checkout@v4
+        with:
+          repository: libretro/vba-next
+          path: core_gba
 
       - name: Build EBOOT.PBP
         run: |
