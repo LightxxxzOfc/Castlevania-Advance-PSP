@@ -177,7 +177,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     retro_set_input_state(on_input_state);
     retro_init();
 
-    RetroGameInfo info = { gba_rom_found_path, NULL, 0, NULL };
+    RetroGameInfo info = { "game.gba", gba_rom_buffer, gba_rom_loaded_size, NULL };
 
     if (!retro_load_game(&info)) {
         if (alloc_failed)
@@ -187,6 +187,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
         else
             snprintf(msg, msg_len, "Erro: retro_load_game recusou a ROM");
         retro_deinit();
+        rom_loader_shutdown();
         return -1;
     }
 
@@ -220,5 +221,6 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     retro_unload_game();
     retro_deinit();
     hal_audio_shutdown();
+    rom_loader_shutdown();
     return 0;
 }
