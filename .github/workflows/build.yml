@@ -36,6 +36,7 @@ jobs:
             exit 1
           fi
           grep -n 'GBA_ROM_CAPACITY' core_gba/src/*.c core_gba/libretro/*.c
+          sed -i 's/useBios = true;/useBios = false;/g' core_gba/src/*.c core_gba/libretro/*.c 2>/dev/null || true
 
       - name: Build EBOOT.PBP
         run: |

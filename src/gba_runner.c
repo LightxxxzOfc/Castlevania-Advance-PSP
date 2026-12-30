@@ -200,7 +200,6 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     rs_step = (uint32_t)(rate * 65536.0 / (double)PSP_AUDIO_FREQ);
     rs_phase = 0; out_count = 0; rs_prev_l = rs_prev_r = 0;
 
-    retro_reset();
     hal_audio_init();
     load_sram(game);
 
@@ -213,7 +212,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
         uint16_t just = keys_now & ~last_keys;
         last_keys = keys_now;
         if (just & PSP_EXTRA_MENU) break;
-        if ((keys_now & GBA_KEY_L) && (just & GBA_KEY_SELECT)) {
+        if (just & GBA_KEY_SELECT) {
             *widescreen_flag = !(*widescreen_flag);
             current_widescreen = *widescreen_flag;
         }

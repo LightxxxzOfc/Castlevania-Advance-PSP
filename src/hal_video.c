@@ -392,8 +392,8 @@ void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     TexVertex* vertices = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
     vertices[0].u = 0; vertices[0].v = 0;
     vertices[1].u = GBA_WIDTH; vertices[1].v = GBA_HEIGHT;
-    vertices[0].x = widescreen ? 0 : 36; vertices[0].y = 0;
-    vertices[1].x = widescreen ? PSP_SCR_WIDTH : 444; vertices[1].y = PSP_SCR_HEIGHT;
+    vertices[0].x = widescreen ? 12 : 48; vertices[0].y = 0;
+    vertices[1].x = widescreen ? 468 : 432; vertices[1].y = PSP_SCR_HEIGHT;
     vertices[0].z = 0; vertices[1].z = 0;
 
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, vertices);
