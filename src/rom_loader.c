@@ -15,8 +15,8 @@ static const char* exact_titles[GAME_COUNT] = {
     "Castlevania: Harmony of Dissonance",
     "Castlevania: Aria of Sorrow"
 };
-static const char* rom_names[GAME_COUNT] = { "cotm.gba", "hod.gba", "aos.gba" };
-static const char* save_rel_paths[GAME_COUNT] = { "saves/cotm.sav", "saves/hod.sav", "saves/aos.sav" };
+static const char* rom_names[GAME_COUNT] = { "cotm.gba", "aos.gba", "hod.gba" };
+static const char* save_rel_paths[GAME_COUNT] = { "saves/cotm.sav", "saves/aos.sav", "saves/hod.sav" };
 
 int rom_loader_init(void) { sceIoMkdir("saves", 0777); return 0; }
 void rom_loader_shutdown(void) {

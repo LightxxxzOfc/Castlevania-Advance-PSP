@@ -28,6 +28,7 @@ typedef struct { RetroLogFn log; } RetroLogCallback;
 extern void retro_init(void);
 extern void retro_deinit(void);
 extern void retro_run(void);
+extern void retro_reset(void);
 extern bool retro_load_game(const RetroGameInfo* info);
 extern void retro_unload_game(void);
 extern void retro_get_system_av_info(RetroAvInfo* info);
@@ -199,6 +200,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     rs_step = (uint32_t)(rate * 65536.0 / (double)PSP_AUDIO_FREQ);
     rs_phase = 0; out_count = 0; rs_prev_l = rs_prev_r = 0;
 
+    retro_reset();
     hal_audio_init();
     load_sram(game);
 

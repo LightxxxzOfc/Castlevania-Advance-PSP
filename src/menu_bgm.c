@@ -6,9 +6,9 @@
 #include <unistd.h>
 #include <math.h>
 
-#define BGM_SAMPLES 1024
+#define BGM_SAMPLES 4096
 #define BLOCK_BYTES (BGM_SAMPLES * 4)
-#define RING_BLOCKS 32
+#define RING_BLOCKS 64
 #define LOOP_FADE_BYTES (44100 * 4 * 3 / 4)
 
 static volatile int bgm_running = 0;
