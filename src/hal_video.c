@@ -214,7 +214,7 @@ void hal_video_render_fan_disclaimer(float alpha) {
     sceGuSwapBuffers();
 }
 
-static uint16_t __attribute__((aligned(64))) title_frame_buf[256 * 144];
+static uint16_t __attribute__((aligned(64))) title_frame_buf[512 * 272];
 static SceUID title_anim_fd = -1;
 static int title_loaded_idx = -1;
 
@@ -233,9 +233,9 @@ static void load_title_frame(int idx) {
         }
     }
     if (title_anim_fd >= 0) {
-        SceOff off = (SceOff)idx * (256 * 144 * 2);
+        SceOff off = (SceOff)idx * (512 * 272 * 2);
         sceIoLseek(title_anim_fd, off, PSP_SEEK_SET);
-        sceIoRead(title_anim_fd, title_frame_buf, 256 * 144 * 2);
+        sceIoRead(title_anim_fd, title_frame_buf, 512 * 272 * 2);
         sceKernelDcacheWritebackInvalidateAll();
         title_loaded_idx = idx;
     }
@@ -247,10 +247,10 @@ void hal_video_render_title(int timer) {
     sceGuClear(GU_COLOR_BUFFER_BIT);
     sceGuDisable(GU_ALPHA_TEST);
 
-    int anim_end = (TITLE_FRAME_COUNT - 2) * 7;
+    int anim_end = (TITLE_FRAME_COUNT - 2) * 5;
     int frame_idx = TITLE_FRAME_COUNT - 1;
     if (timer < anim_end) {
-        frame_idx = timer / 7;
+        frame_idx = timer / 5;
     } else {
         frame_idx = (((timer - anim_end) / 26) % 2 == 0) ? (TITLE_FRAME_COUNT - 1) : (TITLE_FRAME_COUNT - 2);
     }
@@ -262,11 +262,11 @@ void hal_video_render_title(int timer) {
     sceGuTexMode(GU_PSM_5551, 0, 0, 0);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-    sceGuTexImage(0, 256, 256, 256, title_frame_buf);
+    sceGuTexImage(0, 512, 512, 512, title_frame_buf);
 
     TexVertex* tv = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
     tv[0].u = 0;   tv[0].v = 0;   tv[0].x = 0;   tv[0].y = 0;   tv[0].z = 0;
-    tv[1].u = 256; tv[1].v = 144; tv[1].x = 480; tv[1].y = 272; tv[1].z = 0;
+    tv[1].u = 480; tv[1].v = 272; tv[1].x = 480; tv[1].y = 272; tv[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, tv);
 
     if (timer < 18) {
