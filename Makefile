@@ -1,0 +1,19 @@
+TARGET = CastlevaniaAdv
+OBJS = src/main.o src/hal_video.o
+
+CFLAGS = -O2 -G0 -Wall -D_PSP_FW_VERSION=660
+CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
+ASFLAGS = $(CFLAGS)
+
+LIBDIR =
+LIBS = -lpspgu -lpspgum -lpspaudio -lpspctrl -lpsprtc -lpsppower -lm
+LDFLAGS =
+
+BUILD_PRX = 1
+PSP_FW_VERSION = 660
+
+EXTRA_TARGETS = EBOOT.PBP
+PSP_EBOOT_TITLE = Castlevania Advance Collection
+
+PSPSDK = $(shell psp-config --pspsdk-path)
+include $(PSPSDK)/lib/build.mak

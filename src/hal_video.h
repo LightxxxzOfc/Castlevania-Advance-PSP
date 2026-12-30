@@ -1,0 +1,13 @@
+#ifndef HAL_VIDEO_H
+#define HAL_VIDEO_H
+
+#include <stdint.h>
+
+#define GBA_WIDTH  240
+#define GBA_HEIGHT 160
+
+void hal_video_init(void);
+void hal_video_shutdown(void);
+void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen);
+
+#endif

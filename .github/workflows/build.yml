@@ -1,0 +1,31 @@
+name: Build Castlevania Advance PSP
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: pspdev/pspdev:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build EBOOT.PBP
+        run: make
+
+      - name: Package Release Zip
+        run: |
+          mkdir -p release/PSP/GAME/CastlevaniaAdv
+          cp EBOOT.PBP release/PSP/GAME/CastlevaniaAdv/
+          cd release && zip -r ../Castlevania_Advance_PSP.zip PSP/
+
+      - name: Upload EBOOT Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Castlevania_Advance_PSP
+          path: Castlevania_Advance_PSP.zip
