@@ -7,6 +7,7 @@
 #include <pspdisplay.h>
 #include <pspgu.h>
 #include <string.h>
+#include <math.h>
 
 #define PSP_BUF_WIDTH  512
 #define PSP_SCR_WIDTH  480
@@ -34,6 +35,22 @@ static void gu_draw_rect(int x, int y, int w, int h, unsigned int color) {
     sceGuEnable(GU_TEXTURE_2D);
 }
 
+static void gu_draw_arrow(int cx, int cy, int dir) {
+    // Desenha seta estilizada roxa/branca nas laterais igual à coletânea da Steam
+    sceGuDisable(GU_TEXTURE_2D);
+    ColorVertex* v = (ColorVertex*)sceGuGetMemory(6 * sizeof(ColorVertex));
+    // Triângulo externo roxo
+    v[0].color = 0xFFEE44AA; v[0].x = cx + (dir * 12); v[0].y = cy;      v[0].z = 0;
+    v[1].color = 0xFFAA1166; v[1].x = cx - (dir * 8);  v[1].y = cy - 12; v[1].z = 0;
+    v[2].color = 0xFFAA1166; v[2].x = cx - (dir * 8);  v[2].y = cy + 12; v[2].z = 0;
+    // Triângulo interno branco brilhante
+    v[3].color = 0xFFFFFFFF; v[3].x = cx + (dir * 8);  v[3].y = cy;      v[3].z = 0;
+    v[4].color = 0xFFFFCCEE; v[4].x = cx - (dir * 4);  v[4].y = cy - 6;  v[4].z = 0;
+    v[5].color = 0xFFFFCCEE; v[5].x = cx - (dir * 4);  v[5].y = cy + 6;  v[5].z = 0;
+    sceGuDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 6, 0, v);
+    sceGuEnable(GU_TEXTURE_2D);
+}
+
 static void gu_draw_text(int x, int y, const char* str, unsigned int color) {
     if (!str) return;
     sceGuDisable(GU_TEXTURE_2D);
@@ -57,6 +74,47 @@ static void gu_draw_text(int x, int y, const char* str, unsigned int color) {
         cx += 8;
     }
     sceGuEnable(GU_TEXTURE_2D);
+}
+
+static const uint16_t* get_card_tex(int idx) {
+    int m = ((idx % 3) + 3) % 3;
+    if (m == 0) return card_cotm_tex;
+    if (m == 1) return card_hod_tex;
+    return card_aos_tex;
+}
+
+static const uint16_t* get_logo_tex(int idx) {
+    int m = ((idx % 3) + 3) % 3;
+    if (m == 0) return logo_cotm_tex;
+    if (m == 1) return logo_hod_tex;
+    return logo_aos_tex;
+}
+
+static void draw_game_card(int game_idx, int center_x, int center_y, int w, int h, int is_center) {
+    int x0 = center_x - (w / 2);
+    int y0 = center_y - (h / 2);
+
+    // Moldura prateada/gótica ao redor do card
+    unsigned int border_col = is_center ? 0xFFD8D8E8 : 0xFF666677;
+    gu_draw_rect(x0 - 3, y0 - 3, w + 6, h + 6, border_col);
+    gu_draw_rect(x0 - 1, y0 - 1, w + 2, h + 2, 0xFF151520);
+
+    // Arte do jogo
+    sceGuEnable(GU_TEXTURE_2D);
+    sceGuDisable(GU_ALPHA_TEST);
+    sceGuTexMode(GU_PSM_5551, 0, 0, 0);
+    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+    sceGuTexImage(0, 256, 256, 256, get_card_tex(game_idx));
+
+    TexVertex* v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
+    v[0].u = 0;   v[0].v = 0;   v[0].x = x0;     v[0].y = y0;     v[0].z = 0;
+    v[1].u = 256; v[1].v = 160; v[1].x = x0 + w; v[1].y = y0 + h; v[1].z = 0;
+    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
+
+    // Escurece os cards laterais para dar profundidade igual à Steam
+    if (!is_center) {
+        gu_draw_rect(x0, y0, w, h, 0x88050510);
+    }
 }
 
 void hal_video_init(void) {
@@ -86,71 +144,66 @@ void hal_video_init(void) {
     sceGuDisplay(GU_TRUE);
 }
 
-void hal_video_render_menu(int selected_game, int widescreen, const char* status_msg) {
-    const uint16_t* bg_tex = bg_cotm_tex;
-    const uint16_t* logo_tex = logo_cotm_tex;
-
-    if (selected_game == GAME_HOD) {
-        bg_tex = bg_hod_tex;
-        logo_tex = logo_hod_tex;
-    } else if (selected_game == GAME_AOS) {
-        bg_tex = bg_aos_tex;
-        logo_tex = logo_aos_tex;
-    }
-
+void hal_video_render_menu(int selected_game, float slide_offset, int widescreen, const char* status_msg) {
     sceGuStart(GU_DIRECT, gu_list);
-    sceGuClearColor(0xFF000000);
+    // Fundo azul-marinho/preto gótico idêntico ao menu da Steam
+    sceGuClearColor(0xFF140808);
     sceGuClear(GU_COLOR_BUFFER_BIT);
 
-    sceGuEnable(GU_TEXTURE_2D);
-    sceGuDisable(GU_ALPHA_TEST);
-    sceGuDisable(GU_BLEND);
-    sceGuTexMode(GU_PSM_5551, 0, 0, 0);
-    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+    sceGuEnable(GU_BLEND);
 
-    // 1. Background 480x272 do jogo selecionado
-    sceGuTexImage(0, 512, 512, 512, bg_tex);
-    TexVertex* bg_v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
-    bg_v[0].u = 0; bg_v[0].v = 0; bg_v[0].x = 0; bg_v[0].y = 0; bg_v[0].z = 0;
-    bg_v[1].u = PSP_SCR_WIDTH; bg_v[1].v = PSP_SCR_HEIGHT;
-    bg_v[1].x = PSP_SCR_WIDTH; bg_v[1].y = PSP_SCR_HEIGHT; bg_v[1].z = 0;
-    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, bg_v);
+    // Degradê sutil no fundo + linha roxa neon horizontal atrás dos logos
+    gu_draw_rect(0, 0, 480, 272, 0xFF160B0C);
+    gu_draw_rect(0, 182, 480, 3, 0xFFCC3399);
+    gu_draw_rect(0, 185, 480, 2, 0x66881166);
 
-    // 2. Logo oficial transparente no topo
+    // Deslocamento animado em pixels (slide_offset varia de -1.0 a +1.0)
+    int shift = (int)(slide_offset * 290.0f);
+
+    // Desenha os 3 cards do carrossel (Esquerda, Centro, Direita) + extras durante o deslize
+    for (int rel = -2; rel <= 2; rel++) {
+        int cx = 240 + (rel * 290) + shift;
+        if (cx < -160 || cx > 640) continue;
+
+        // Card central é maior (264x156), laterais são menores (210x124)
+        float dist = fabsf((float)(cx - 240) / 290.0f);
+        if (dist > 1.0f) dist = 1.0f;
+        int w = (int)(264.0f - dist * 54.0f);
+        int h = (int)(156.0f - dist * 32.0f);
+        int is_center = (dist < 0.25f);
+
+        draw_game_card(selected_game + rel, cx, 102, w, h, is_center);
+    }
+
+    // Desenha o Logo oficial transparente sobreposto na base do card em destaque
+    int logo_cx = 240 + shift;
     sceGuEnable(GU_ALPHA_TEST);
+    sceGuEnable(GU_TEXTURE_2D);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
-    sceGuTexImage(0, 256, 128, 256, logo_tex);
+    sceGuTexImage(0, 256, 128, 256, get_logo_tex(selected_game));
     TexVertex* lg_v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
-    lg_v[0].u = 0;   lg_v[0].v = 0;   lg_v[0].x = 112; lg_v[0].y = 22;  lg_v[0].z = 0;
-    lg_v[1].u = 256; lg_v[1].v = 128; lg_v[1].x = 368; lg_v[1].y = 142; lg_v[1].z = 0;
+    lg_v[0].u = 0;   lg_v[0].v = 0;   lg_v[0].x = logo_cx - 128; lg_v[0].y = 128; lg_v[0].z = 0;
+    lg_v[1].u = 256; lg_v[1].v = 128; lg_v[1].x = logo_cx + 128; lg_v[1].y = 248; lg_v[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, lg_v);
     sceGuDisable(GU_ALPHA_TEST);
 
-    // 3. Painel escuro semitransparente para leitura nítida dos títulos
-    sceGuEnable(GU_BLEND);
-    gu_draw_rect(0, 0, 480, 20, 0xB0000000);
-    gu_draw_rect(24, 150, 432, 92, 0xB80A0A14);
-    gu_draw_rect(0, 248, 480, 24, 0xC8000000);
+    // Setas roxas/brancas nas laterais igual na referência
+    gu_draw_arrow(36, 102, -1);
+    gu_draw_arrow(444, 102, 1);
 
-    // 4. Textos e títulos exatos
-    gu_draw_text(16, 6, "CASTLEVANIA ADVANCE COLLECTION  [PT-BR]", 0xFF00D7FF);
+    // Barra superior discreta
+    gu_draw_rect(0, 0, 480, 18, 0xAA000000);
+    gu_draw_text(14, 5, "CASTLEVANIA ADVANCE COLLECTION", 0xFFDDDDFF);
+    gu_draw_text(388, 5, "[PT-BR]", 0xFF00FF88);
 
-    for (int i = 0; i < GAME_COUNT; i++) {
-        int ty = 162 + (i * 22);
-        if (i == selected_game) {
-            gu_draw_rect(32, ty - 4, 416, 16, 0x6600AA55);
-            gu_draw_text(40, ty, ">>", 0xFF00FF88);
-            gu_draw_text(64, ty, rom_loader_get_title((GameIndex)i), 0xFFFFFFFF);
-        } else {
-            gu_draw_text(64, ty, rom_loader_get_title((GameIndex)i), 0xFFBBBBBB);
-        }
-    }
-
-    gu_draw_text(16, 255, "[CIMA/BAIXO] Jogo  [X] Jogar  [SELECT] Tela:", 0xFFFFDD88);
-    gu_draw_text(384, 255, widescreen ? "16:9" : "3:2", 0xFF00FF88);
+    // Barra inferior de comandos
+    gu_draw_rect(0, 252, 480, 20, 0xCC000000);
+    gu_draw_text(14, 258, "[< / >] Trocar Jogo   [X] Iniciar   [SELECT] Tela:", 0xFFCCCCCC);
+    gu_draw_text(422, 258, widescreen ? "16:9" : "3:2", 0xFF00FF88);
 
     if (status_msg && status_msg[0] != '\0') {
-        gu_draw_text(32, 228, status_msg, 0xFF00FFFF);
+        gu_draw_rect(40, 234, 400, 16, 0xCC0A0A14);
+        gu_draw_text(48, 238, status_msg, 0xFF00FFFF);
     }
 
     sceGuDisable(GU_BLEND);

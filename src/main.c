@@ -36,19 +36,23 @@ int main(void) {
     hal_video_init();
 
     int selected_game = GAME_COTM;
+    float slide_offset = 0.0f;
     int widescreen = 0;
-    char status_msg[128] = "Coloque cotm.gba, hod.gba e aos.gba em /roms";
+    char status_msg[128] = "";
 
     while (running) {
         hal_input_poll();
         uint16_t pressed = hal_input_just_pressed();
 
-        if (pressed & GBA_KEY_DOWN) {
+        // Navegação horizontal estilo Steam (Esquerda / Direita) com animação suave
+        if (pressed & GBA_KEY_RIGHT) {
             selected_game = (selected_game + 1) % GAME_COUNT;
+            slide_offset = 1.0f;
             status_msg[0] = '\0';
         }
-        if (pressed & GBA_KEY_UP) {
+        if (pressed & GBA_KEY_LEFT) {
             selected_game = (selected_game + GAME_COUNT - 1) % GAME_COUNT;
+            slide_offset = -1.0f;
             status_msg[0] = '\0';
         }
         if (pressed & GBA_KEY_SELECT) {
@@ -56,11 +60,18 @@ int main(void) {
         }
         if (pressed & GBA_KEY_A) {
             snprintf(status_msg, sizeof(status_msg), "Carregando ROM PT-BR...");
-            hal_video_render_menu(selected_game, widescreen, status_msg);
+            hal_video_render_menu(selected_game, slide_offset, widescreen, status_msg);
             rom_loader_load((GameIndex)selected_game, status_msg, sizeof(status_msg));
         }
 
-        hal_video_render_menu(selected_game, widescreen, status_msg);
+        // Suaviza a animação de deslize (60 FPS)
+        if (slide_offset > 0.01f || slide_offset < -0.01f) {
+            slide_offset *= 0.72f;
+        } else {
+            slide_offset = 0.0f;
+        }
+
+        hal_video_render_menu(selected_game, slide_offset, widescreen, status_msg);
     }
 
     hal_audio_shutdown();
