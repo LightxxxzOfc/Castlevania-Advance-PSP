@@ -67,11 +67,11 @@ static void core_log(int level, const char* fmt, ...) {
     core_error[strcspn(core_error, "\r\n")] = 0;
 }
 
-int psp_skip_render = 0;
 static int skip_toggle = 0;
 
 static void on_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
     if (!data) return;
+    if ((++skip_toggle & 1) != 0) return;
     
     const uint16_t* src = (const uint16_t*)data;
     int stride = (int)(pitch / 2);
@@ -184,7 +184,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     retro_set_input_state(on_input_state);
     retro_init();
 
-    RetroGameInfo info = { "game.gba", gba_rom_buffer, gba_rom_loaded_size, NULL };
+    RetroGameInfo info = { gba_rom_found_path, NULL, 0, NULL };
 
     if (!retro_load_game(&info)) {
         if (alloc_failed)
@@ -217,7 +217,6 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
 
     while (*app_running) {
         if (!paused) {
-            psp_skip_render = ((++skip_toggle % 3) != 0) ? 1 : 0;
             retro_run();
             uint16_t just = keys_now & ~last_keys;
             last_keys = keys_now;

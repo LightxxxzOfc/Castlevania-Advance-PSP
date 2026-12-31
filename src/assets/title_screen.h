@@ -1,4 +1,4 @@
 #ifndef TITLE_SCREEN_H
 #define TITLE_SCREEN_H
-#define TITLE_FRAME_COUNT 39
+#define TITLE_FRAME_COUNT 181
 #endif

@@ -27,7 +27,7 @@ static uint8_t __attribute__((aligned(64))) io_chunk[IO_CHUNK_BYTES];
 static int16_t __attribute__((aligned(64))) mix_buf[2][BGM_SAMPLES * 2];
 
 static SceUID open_wav(int track) {
-    const char* fname = (track == 3) ? "theme_title.wav" : "theme_awake.wav";
+    const char* fname = "theme_awake.wav";
     const char* roots[4] = { base_path, "ms0:/PSP/GAME/CastlevaniaAdv", "ef0:/PSP/GAME/CastlevaniaAdv", "/sdcard/Download/CastlevaniaAdv" };
     char full[256];
     for (int r = 0; r < 4; r++) {
@@ -218,7 +218,7 @@ void menu_bgm_init(void) {
 }
 
 void menu_bgm_set_game(int game_idx) {
-    bgm_track = (game_idx == 3) ? 3 : 0;
+    bgm_track = 0;
     bgm_want = 1;
 }
 

@@ -261,7 +261,7 @@ static const uint16_t* get_title_frame_ptr(int idx) {
         if (fd >= 0) {
             SceOff sz = sceIoLseek(fd, 0, PSP_SEEK_END);
             sceIoLseek(fd, 0, PSP_SEEK_SET);
-            size_t frame_bytes = 256 * 144 * sizeof(uint16_t);
+            size_t frame_bytes = 384 * 216 * sizeof(uint16_t);
             if (sz >= (SceOff)frame_bytes) {
                 title_ram_pool = (uint16_t*)memalign(64, (size_t)sz);
                 if (title_ram_pool) {
@@ -284,7 +284,7 @@ static const uint16_t* get_title_frame_ptr(int idx) {
     if (title_ram_pool && title_ram_frames > 0) {
         if (idx < 0) idx = 0;
         if (idx >= title_ram_frames) idx = title_ram_frames - 1;
-        return title_ram_pool + ((size_t)idx * 256 * 144);
+        return title_ram_pool + ((size_t)idx * 384 * 216);
     }
     return NULL;
 }
@@ -300,10 +300,10 @@ void hal_video_free_title(void) {
 
 void hal_video_render_title(int timer) {
     int max_f = (title_ram_frames > 0) ? title_ram_frames : TITLE_FRAME_COUNT;
-    int anim_end = (max_f > 2) ? ((max_f - 2) * 5) : 0;
+    int anim_end = (max_f > 2) ? ((max_f - 2) * 10 / 3) : 0;
     int frame_idx = (max_f > 0) ? (max_f - 1) : 0;
     if (timer < anim_end) {
-        frame_idx = timer / 5;
+        frame_idx = (timer * 3) / 10;
     } else if (max_f >= 2) {
         frame_idx = (((timer - anim_end) / 20) % 2 == 0) ? (max_f - 1) : (max_f - 2);
     }
@@ -321,17 +321,13 @@ void hal_video_render_title(int timer) {
         sceGuTexMode(GU_PSM_5551, 0, 0, 0);
         sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
         sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-        sceGuTexImage(0, 256, 256, 256, frame_ptr);
+        sceGuTexImage(0, 512, 256, 384, frame_ptr);
         sceGuTexFlush();
 
         TexVertex* tv = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
         tv[0].u = 0;   tv[0].v = 0;   tv[0].x = 0;   tv[0].y = 0;   tv[0].z = 0;
-        tv[1].u = 256; tv[1].v = 144; tv[1].x = 480; tv[1].y = 272; tv[1].z = 0;
+        tv[1].u = 384; tv[1].v = 216; tv[1].x = 480; tv[1].y = 272; tv[1].z = 0;
         sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, tv);
-        if ((timer / 24) % 2 == 0) {
-            gu_draw_text_centered(216, "PRESS ANY BUTTON", 0xFFFFFFFF, 1, 1);
-        }
-        gu_draw_text(14, 256, "Ver. 1.0.0", 0xFFCCCCCC);
     } else {
         gu_draw_grad_rect(0, 0, 480, 272, 0xFF180814, 0xFF481822);
         gu_draw_text_centered(76,  "Castlevania", 0xFFF4F6FF, 3, 3);

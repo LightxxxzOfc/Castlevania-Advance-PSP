@@ -22,7 +22,7 @@ jobs:
           ref: 788192f215ad0a1413f1625b40ebba3423fa0ade
           path: core_gba
 
-      - name: Patch GBA ROM buffer and skip render
+      - name: Patch GBA ROM buffer (32MB -> 16MB)
         run: |
           sed -i -E \
             -e 's/(memalign_alloc_aligned|malloc)\( *0x0?2000000/\1(GBA_ROM_CAPACITY/g' \
@@ -32,12 +32,6 @@ jobs:
             core_gba/src/*.c core_gba/libretro/*.c
           grep -n 'GBA_ROM_CAPACITY' core_gba/src/*.c core_gba/libretro/*.c
           sed -i 's/useBios = true;/useBios = false;/g' core_gba/src/*.c core_gba/libretro/*.c 2>/dev/null || true
-          for f in core_gba/src/*.cpp core_gba/src/*.c; do
-            if grep -q 'systemDrawScreen();' "$f" 2>/dev/null; then
-              sed -i '1i extern int psp_skip_render;' "$f"
-              sed -i 's/systemDrawScreen();/if (!psp_skip_render) systemDrawScreen();/g' "$f"
-            fi
-          done
 
       - name: Build EBOOT.PBP
         run: |
@@ -46,7 +40,7 @@ jobs:
           mkdir -p release/PSP/GAME/CastlevaniaAdv/audio
           mkdir -p release/PSP/GAME/CastlevaniaAdv/saves
           cp EBOOT.PBP release/PSP/GAME/CastlevaniaAdv/
-          cp audio_psp/theme_title.wav audio_psp/theme_awake.wav release/PSP/GAME/CastlevaniaAdv/audio/ 2>/dev/null || true
+          cp audio_psp/theme_awake.wav release/PSP/GAME/CastlevaniaAdv/audio/ 2>/dev/null || true
           cp audio_psp/title_anim.bin release/PSP/GAME/CastlevaniaAdv/audio/ 2>/dev/null || true
           cp roms_psp/*.gba release/PSP/GAME/CastlevaniaAdv/roms/ 2>/dev/null || true
 
