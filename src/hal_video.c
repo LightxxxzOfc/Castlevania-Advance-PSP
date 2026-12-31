@@ -18,9 +18,10 @@
 
 static unsigned int __attribute__((aligned(16))) gu_list[262144];
 static uint16_t __attribute__((aligned(64))) tex_buffer[256 * 256];
+static uint32_t __attribute__((aligned(64))) clean_logos[3][256 * 128];
+static int logos_cleaned = 0;
 
 typedef struct { unsigned short u, v; short x, y, z; } TexVertex;
-typedef struct { unsigned short u, v; unsigned int color; short x, y, z; } TexColorVertex;
 typedef struct { unsigned int color; short x, y, z; } ColorVertex;
 
 static unsigned int apply_alpha(unsigned int color, float alpha) {
@@ -64,7 +65,7 @@ static void gu_draw_text_scale(int x, int y, const char* str, unsigned int color
             for (int col = 0; col < 8; col++) {
                 if (bits & (1 << col)) {
                     ColorVertex* v = (ColorVertex*)sceGuGetMemory(2 * sizeof(ColorVertex));
-                    v[0].color = color; v[0].x = cx + col * sx;      v[0].y = y + row * sy;      v[0].z = 0;
+                    v[0].color = color; v[0].x = cx + col * sx;       v[0].y = y + row * sy;       v[0].z = 0;
                     v[1].color = color; v[1].x = cx + (col + 1) * sx; v[1].y = y + (row + 1) * sy; v[1].z = 0;
                     sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
                 }
@@ -115,19 +116,42 @@ static void gu_draw_bat(int cx, int cy, int s) {
     sceGuEnable(GU_TEXTURE_2D);
 }
 
+static void prepare_clean_logos(void) {
+    if (logos_cleaned) return;
+    const uint32_t* raw[3] = { logo_cotm_tex, logo_hod_tex, logo_aos_tex };
+    for (int g = 0; g < 3; g++) {
+        for (int i = 0; i < 256 * 128; i++) {
+            uint32_t p = raw[g][i];
+            uint32_t a = (p >> 24) & 0xFF;
+            uint32_t r = p & 0xFF;
+            uint32_t gr = (p >> 8) & 0xFF;
+            uint32_t b = (p >> 16) & 0xFF;
+            if (a < 0x40 || (r < 22 && gr < 22 && b < 22)) {
+                clean_logos[g][i] = 0x00000000;
+            } else {
+                clean_logos[g][i] = 0xFF000000 | (b << 16) | (gr << 8) | r;
+            }
+        }
+    }
+    sceKernelDcacheWritebackRange(clean_logos, sizeof(clean_logos));
+    logos_cleaned = 1;
+}
+
 static const uint16_t* get_card_tex(int idx) {
     int m = ((idx % 3) + 3) % 3;
     return (m == 0) ? card_cotm_tex : ((m == 1) ? card_hod_tex : card_aos_tex);
 }
 
 static const uint32_t* get_logo_tex(int idx) {
+    prepare_clean_logos();
     int m = ((idx % 3) + 3) % 3;
-    return (m == 0) ? logo_cotm_tex : ((m == 1) ? logo_hod_tex : logo_aos_tex);
+    return clean_logos[m];
 }
 
 static void draw_game_card(int game_idx, int center_x, int center_y, int w, int h, int is_center) {
     int x0 = center_x - (w / 2), y0 = center_y - (h / 2);
-    sceGuDisable(GU_BLEND); sceGuDisable(GU_ALPHA_TEST);
+    sceGuDisable(GU_BLEND);
+    sceGuDisable(GU_ALPHA_TEST);
     gu_draw_rect(x0 - 3, y0 - 3, w + 6, h + 6, is_center ? 0xFFD0D8E8 : 0xFF555E70);
     gu_draw_rect(x0 - 1, y0 - 1, w + 2, h + 2, is_center ? 0xFF444C5C : 0xFF222630);
     sceGuEnable(GU_TEXTURE_2D);
@@ -135,8 +159,9 @@ static void draw_game_card(int game_idx, int center_x, int center_y, int w, int 
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
     sceGuTexImage(0, 256, 256, 256, get_card_tex(game_idx));
+    sceGuTexFlush();
     TexVertex* v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
-    v[0].u = 0; v[0].v = 0; v[0].x = x0; v[0].y = y0; v[0].z = 0;
+    v[0].u = 0;   v[0].v = 0;   v[0].x = x0;     v[0].y = y0;     v[0].z = 0;
     v[1].u = 256; v[1].v = 256; v[1].x = x0 + w; v[1].y = y0 + h; v[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
     if (!is_center) {
@@ -147,6 +172,7 @@ static void draw_game_card(int game_idx, int center_x, int center_y, int w, int 
 }
 
 void hal_video_init(void) {
+    prepare_clean_logos();
     sceKernelDcacheWritebackRange(tex_buffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
     sceGuInit();
     sceGuStart(GU_DIRECT, gu_list);
@@ -215,6 +241,7 @@ void hal_video_render_fan_disclaimer(float alpha) {
 }
 
 static uint16_t* title_ram_pool = NULL;
+static int title_ram_frames = 0;
 static int title_ram_tried = 0;
 
 static const uint16_t* get_title_frame_ptr(int idx) {
@@ -234,18 +261,30 @@ static const uint16_t* get_title_frame_ptr(int idx) {
         if (fd >= 0) {
             SceOff sz = sceIoLseek(fd, 0, PSP_SEEK_END);
             sceIoLseek(fd, 0, PSP_SEEK_SET);
-            if (sz > 0) {
+            size_t frame_bytes = 256 * 144 * sizeof(uint16_t);
+            if (sz >= (SceOff)frame_bytes) {
                 title_ram_pool = (uint16_t*)memalign(64, (size_t)sz);
                 if (title_ram_pool) {
-                    sceIoRead(fd, title_ram_pool, (SceSize)sz);
-                    sceKernelDcacheWritebackRange(title_ram_pool, (size_t)sz);
+                    size_t total = 0;
+                    uint8_t* dst = (uint8_t*)title_ram_pool;
+                    while (total < (size_t)sz) {
+                        int got = sceIoRead(fd, dst + total, (SceSize)((size_t)sz - total));
+                        if (got <= 0) break;
+                        total += (size_t)got;
+                    }
+                    title_ram_frames = (int)(total / frame_bytes);
+                    sceKernelDcacheWritebackRange(title_ram_pool, total);
                 }
             }
             sceIoClose(fd);
         }
     }
-    if (title_ram_pool) return title_ram_pool + ((size_t)idx * 256 * 144);
-    return card_aos_tex;
+    if (title_ram_pool && title_ram_frames > 0) {
+        if (idx < 0) idx = 0;
+        if (idx >= title_ram_frames) idx = title_ram_frames - 1;
+        return title_ram_pool + ((size_t)idx * 256 * 144);
+    }
+    return NULL;
 }
 
 void hal_video_free_title(void) {
@@ -253,39 +292,53 @@ void hal_video_free_title(void) {
         free(title_ram_pool);
         title_ram_pool = NULL;
     }
+    title_ram_frames = 0;
     title_ram_tried = 0;
 }
 
 void hal_video_render_title(int timer) {
-    sceGuStart(GU_DIRECT, gu_list);
-    sceGuClearColor(0xFF000000);
-    sceGuClear(GU_COLOR_BUFFER_BIT);
-    sceGuDisable(GU_ALPHA_TEST);
-
-    int anim_end = (TITLE_FRAME_COUNT - 2) * 7;
-    int frame_idx = TITLE_FRAME_COUNT - 1;
+    int max_f = (title_ram_frames > 0) ? title_ram_frames : TITLE_FRAME_COUNT;
+    int anim_end = (max_f > 2) ? ((max_f - 2) * 5) : 0;
+    int frame_idx = (max_f > 0) ? (max_f - 1) : 0;
     if (timer < anim_end) {
-        frame_idx = timer / 7;
-    } else {
-        frame_idx = (((timer - anim_end) / 24) % 2 == 0) ? (TITLE_FRAME_COUNT - 1) : (TITLE_FRAME_COUNT - 2);
+        frame_idx = timer / 5;
+    } else if (max_f >= 2) {
+        frame_idx = (((timer - anim_end) / 20) % 2 == 0) ? (max_f - 1) : (max_f - 2);
     }
 
+    const uint16_t* frame_ptr = get_title_frame_ptr(frame_idx);
 
+    sceGuStart(GU_DIRECT, gu_list);
+    sceGuClearColor(0xFF0E0614);
+    sceGuClear(GU_COLOR_BUFFER_BIT);
+    sceGuDisable(GU_ALPHA_TEST);
     sceGuDisable(GU_BLEND);
-    sceGuEnable(GU_TEXTURE_2D);
-    sceGuTexMode(GU_PSM_5551, 0, 0, 0);
-    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
-    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-    sceGuTexImage(0, 256, 256, 256, get_title_frame_ptr(frame_idx));
 
-    TexVertex* tv = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
-    tv[0].u = 0;   tv[0].v = 0;   tv[0].x = 0;   tv[0].y = 0;   tv[0].z = 0;
-    tv[1].u = 256; tv[1].v = 144; tv[1].x = 480; tv[1].y = 272; tv[1].z = 0;
-    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, tv);
+    if (frame_ptr) {
+        sceGuEnable(GU_TEXTURE_2D);
+        sceGuTexMode(GU_PSM_5551, 0, 0, 0);
+        sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+        sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+        sceGuTexImage(0, 256, 256, 256, frame_ptr);
+        sceGuTexFlush();
 
-    if (timer < 18) {
+        TexVertex* tv = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
+        tv[0].u = 0;   tv[0].v = 0;   tv[0].x = 0;   tv[0].y = 0;   tv[0].z = 0;
+        tv[1].u = 256; tv[1].v = 144; tv[1].x = 480; tv[1].y = 272; tv[1].z = 0;
+        sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, tv);
+    } else {
+        gu_draw_grad_rect(0, 0, 480, 272, 0xFF180814, 0xFF481822);
+        gu_draw_text_centered(76,  "Castlevania", 0xFFF4F6FF, 3, 3);
+        gu_draw_text_centered(116, "ADVANCE COLLECTION", 0xFF66CCFF, 2, 2);
+        if ((timer / 24) % 2 == 0) {
+            gu_draw_text_centered(192, "PRESS ANY BUTTON", 0xFFFFFFFF, 1, 1);
+        }
+        gu_draw_text(14, 256, "Ver. 1.0.0", 0xFFCCCCCC);
+    }
+
+    if (timer < 15) {
         sceGuEnable(GU_BLEND);
-        gu_draw_rect(0, 0, 480, 272, apply_alpha(0xFF000000, 1.0f - (timer / 18.0f)));
+        gu_draw_rect(0, 0, 480, 272, apply_alpha(0xFF000000, 1.0f - (timer / 15.0f)));
         sceGuDisable(GU_BLEND);
     }
 
@@ -329,22 +382,29 @@ void hal_video_render_menu(int selected_game, float slide_offset, int widescreen
     }
 
     int logo_cx = 240 + shift;
+    sceGuEnable(GU_ALPHA_TEST);
+    sceGuAlphaFunc(GU_GREATER, 0x40, 0xFF);
     sceGuEnable(GU_BLEND);
     sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexMode(GU_PSM_8888, 0, 0, 0);
-    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
     sceGuTexImage(0, 256, 128, 256, get_logo_tex(selected_game));
+    sceGuTexFlush();
 
-    TexColorVertex* lg_v = (TexColorVertex*)sceGuGetMemory(2 * sizeof(TexColorVertex));
-    lg_v[0].u = 0;   lg_v[0].v = 0;   lg_v[0].color = 0xFFFFFFFF; lg_v[0].x = logo_cx - 112; lg_v[0].y = 140; lg_v[0].z = 0;
-    lg_v[1].u = 256; lg_v[1].v = 128; lg_v[1].color = 0xFFFFFFFF; lg_v[1].x = logo_cx + 112; lg_v[1].y = 242; lg_v[1].z = 0;
-    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, lg_v);
+    TexVertex* lg_v = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
+    lg_v[0].u = 0;   lg_v[0].v = 0;   lg_v[0].x = logo_cx - 112; lg_v[0].y = 140; lg_v[0].z = 0;
+    lg_v[1].u = 256; lg_v[1].v = 128; lg_v[1].x = logo_cx + 112; lg_v[1].y = 242; lg_v[1].z = 0;
+    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, lg_v);
+
+    sceGuDisable(GU_ALPHA_TEST);
+    sceGuDisable(GU_BLEND);
 
     gu_draw_arrow(82, 120, -1);
     gu_draw_arrow(398, 120, 1);
 
+    sceGuEnable(GU_BLEND);
     gu_draw_rect(0, 252, 480, 20, 0xBB08060C);
     gu_draw_text(18,  258, widescreen ? "[SELECT] Tela: Full" : "[SELECT] Tela: 4:3", 0xFFCCCCCC);
     gu_draw_text(204, 258, "[X] Jogar", 0xFFFFFFFF);
@@ -392,10 +452,7 @@ void hal_video_render_pause_prompt(int selected_yes) {
     sceGuEnable(GU_BLEND);
     sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
 
-    // Fundo escuro semi-transparente congelando a tela atual do jogo
     gu_draw_rect(0, 0, 480, 272, 0x9905050A);
-
-    // Caixa gotica centralizada
     gu_draw_rect(76, 86, 328, 100, 0xF0141020);
     gu_draw_rect(76, 86, 328, 2, 0xFF66CCFF);
     gu_draw_rect(76, 184, 328, 2, 0xFF66CCFF);
@@ -404,11 +461,9 @@ void hal_video_render_pause_prompt(int selected_yes) {
 
     gu_draw_text_centered(104, "Deseja voltar para a selecao de jogos?", 0xFFFFFFFF, 1, 1);
 
-    // Botao SIM
     gu_draw_rect(132, 134, 88, 26, selected_yes ? 0xFFCC3377 : 0xFF282236);
     gu_draw_text(164, 143, "Sim", selected_yes ? 0xFFFFFFFF : 0xFFAAAAAA);
 
-    // Botao NAO
     gu_draw_rect(260, 134, 88, 26, !selected_yes ? 0xFFCC3377 : 0xFF282236);
     gu_draw_text(292, 143, "Nao", !selected_yes ? 0xFFFFFFFF : 0xFFAAAAAA);
 
@@ -431,6 +486,7 @@ void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     sceGuTexMode(GU_PSM_5551, 0, 0, 0);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     sceGuTexImage(0, 256, 256, 256, tex_buffer);
+    sceGuTexFlush();
 
     TexVertex* vertices = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
     vertices[0].u = 0; vertices[0].v = 0;
