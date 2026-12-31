@@ -14,6 +14,7 @@
 static volatile int bgm_running = 0;
 static volatile int bgm_want = 0;
 static volatile int bgm_playing = 0;
+static volatile int bgm_track = -1;
 static volatile int ch_open = 0;
 static volatile int sfx_type = 0;
 static volatile int sfx_pos = 0;
@@ -21,30 +22,36 @@ static volatile unsigned ring_head = 0, ring_tail = 0;
 static SceUID out_thread_id = -1, read_thread_id = -1;
 static char base_path[192];
 static int16_t __attribute__((aligned(64))) ring[RING_BLOCKS][BGM_SAMPLES * 2];
+static int16_t __attribute__((aligned(64))) half_buf[BGM_SAMPLES];
 static int16_t __attribute__((aligned(64))) mix_buf[2][BGM_SAMPLES * 2];
 
-static SceUID open_wav(void) {
+static SceUID open_wav(int track) {
+    const char* fname = (track == 3) ? "theme_title.wav" : "theme_awake.wav";
     const char* roots[4] = { base_path, "ms0:/PSP/GAME/CastlevaniaAdv", "ef0:/PSP/GAME/CastlevaniaAdv", "/sdcard/Download/CastlevaniaAdv" };
     char full[256];
     for (int r = 0; r < 4; r++) {
         if (!roots[r][0]) continue;
-        snprintf(full, sizeof(full), "%s/audio/theme_title.wav", roots[r]);
+        snprintf(full, sizeof(full), "%s/audio/%s", roots[r], fname);
         SceUID fd = sceIoOpen(full, PSP_O_RDONLY, 0777);
         if (fd >= 0) return fd;
     }
     return -1;
 }
 
-static void find_wav_data(SceUID fd, int* offset, int* length) {
+static void parse_wav(SceUID fd, int* offset, int* length, int* rate) {
     uint8_t hdr[512];
     int total = (int)sceIoLseek(fd, 0, PSP_SEEK_END);
     sceIoLseek(fd, 0, PSP_SEEK_SET);
     int n = sceIoRead(fd, hdr, sizeof(hdr));
     *offset = 44;
     *length = total - 44;
+    *rate = 44100;
     for (int i = 12; i + 8 <= n; i++) {
-        if (memcmp(&hdr[i], "data", 4) == 0) {
-            int len = hdr[i+4] | (hdr[i+5] << 8) | (hdr[i+6] << 16) | (hdr[i+7] << 24);
+        int len = hdr[i+4] | (hdr[i+5] << 8) | (hdr[i+6] << 16) | (hdr[i+7] << 24);
+        if (memcmp(&hdr[i], "fmt ", 4) == 0 && i + 16 <= n) {
+            int sr = hdr[i+12] | (hdr[i+13] << 8) | (hdr[i+14] << 16) | (hdr[i+15] << 24);
+            if (sr > 8000 && sr <= 48000) *rate = sr;
+        } else if (memcmp(&hdr[i], "data", 4) == 0) {
             *offset = i + 8;
             *length = (len > 0 && len <= total - *offset) ? len : total - *offset;
             break;
@@ -53,9 +60,9 @@ static void find_wav_data(SceUID fd, int* offset, int* length) {
     *length &= ~3;
 }
 
-static void apply_loop_fade(int16_t* buf, int pos, int len) {
+static void apply_loop_fade(int16_t* buf, int pos, int len, int step_bytes) {
     for (int i = 0; i < BGM_SAMPLES; i++) {
-        int p = pos + i * 4;
+        int p = pos + i * step_bytes;
         int edge = (p < len - p) ? p : len - p;
         if (edge >= LOOP_FADE_BYTES) continue;
         int g = (edge <= 0) ? 0 : (edge / (LOOP_FADE_BYTES / 256));
@@ -67,33 +74,61 @@ static void apply_loop_fade(int16_t* buf, int pos, int len) {
 static int reader_thread(SceSize args, void* argp) {
     (void)args; (void)argp;
     SceUID fd = -1;
-    int offset = 44, length = 0, pos = 0;
+    int offset = 44, length = 0, pos = 0, rate = 44100, cur_track = -1;
 
     while (bgm_running) {
+        int target = bgm_track;
         if (!bgm_want && !bgm_playing) {
             if (fd >= 0) { sceIoClose(fd); fd = -1; }
             ring_head = ring_tail = 0;
+            cur_track = -1;
             sceKernelDelayThread(10000);
             continue;
         }
+        if (fd >= 0 && target != cur_track) {
+            sceIoClose(fd);
+            fd = -1;
+            ring_head = ring_tail = 0;
+        }
         if (fd < 0) {
-            fd = open_wav();
-            if (fd < 0) { sceKernelDelayThread(200000); continue; }
-            find_wav_data(fd, &offset, &length);
+            cur_track = target;
+            fd = open_wav(cur_track);
+            if (fd < 0) { sceKernelDelayThread(150000); continue; }
+            parse_wav(fd, &offset, &length, &rate);
             sceIoLseek(fd, offset, PSP_SEEK_SET);
             pos = 0;
         }
-        if (ring_head - ring_tail >= RING_BLOCKS || length <= 0) { sceKernelDelayThread(10000); continue; }
-
-        int16_t* dst = ring[ring_head % RING_BLOCKS];
-        int want = (length - pos < BLOCK_BYTES) ? (length - pos) : BLOCK_BYTES;
-        int got = sceIoRead(fd, dst, want);
-        if (got < 0) { sceIoClose(fd); fd = -1; continue; }
-        if (got < BLOCK_BYTES) memset((uint8_t*)dst + got, 0, BLOCK_BYTES - got);
-        apply_loop_fade(dst, pos, length);
-        pos += got;
-        if (pos >= length || got < want) { pos = 0; sceIoLseek(fd, offset, PSP_SEEK_SET); }
-        ring_head++;
+        if (ring_head - ring_tail >= RING_BLOCKS - 16 || length <= 0) {
+            sceKernelDelayThread(12000);
+            continue;
+        }
+        for (int b = 0; b < 16 && (ring_head - ring_tail < RING_BLOCKS); b++) {
+            if (bgm_track != cur_track || (!bgm_want && !bgm_playing)) break;
+            int16_t* dst = ring[ring_head % RING_BLOCKS];
+            if (rate <= 24000) {
+                int half_bytes = BLOCK_BYTES / 2;
+                int want = (length - pos < half_bytes) ? (length - pos) : half_bytes;
+                int got = sceIoRead(fd, half_buf, want);
+                if (got < 0) { sceIoClose(fd); fd = -1; break; }
+                if (got < half_bytes) memset((uint8_t*)half_buf + got, 0, half_bytes - got);
+                for (int i = 0; i < BGM_SAMPLES / 2; i++) {
+                    int16_t l = half_buf[i * 2], r = half_buf[i * 2 + 1];
+                    dst[i * 4] = l; dst[i * 4 + 1] = r;
+                    dst[i * 4 + 2] = l; dst[i * 4 + 3] = r;
+                }
+                apply_loop_fade(dst, pos, length, 2);
+                pos += got;
+                if (pos >= length || got < want) { pos = 0; sceIoLseek(fd, offset, PSP_SEEK_SET); }
+            } else {
+                int want = (length - pos < BLOCK_BYTES) ? (length - pos) : BLOCK_BYTES;
+                int got = sceIoRead(fd, dst, want);
+                if (got < 0) { sceIoClose(fd); fd = -1; break; }
+                if (got < BLOCK_BYTES) memset((uint8_t*)dst + got, 0, BLOCK_BYTES - got);
+                apply_loop_fade(dst, pos, length, 4);
+                pos += got;
+                if (pos >= length || got < want) { pos = 0; sceIoLseek(fd, offset, PSP_SEEK_SET); }
+            }
+            ring_head++;
         }
     }
     if (fd >= 0) sceIoClose(fd);
@@ -103,13 +138,13 @@ static int reader_thread(SceSize args, void* argp) {
 static void mix_menu_sfx(int16_t* out, int count) {
     int type = sfx_type;
     if (type == 0) return;
-    int pos = sfx_pos, dur = (type == 1) ? 3400 : 8800;
+    int pos = sfx_pos, dur = (type == 1) ? 6800 : 17600;
     for (int i = 0; i < count; i++) {
         if (pos >= dur) { sfx_type = 0; break; }
-        float t = (float)pos / 22050.0f, env = 1.0f - ((float)pos / (float)dur);
+        float t = (float)pos / 44100.0f, env = 1.0f - ((float)pos / (float)dur);
         env *= env;
         float val = (type == 1)
-            ? sinf(6.283185f * ((pos < 1250) ? 987.77f : 1318.51f) * t) * env * 8000.0f
+            ? sinf(6.283185f * ((pos < 2500) ? 987.77f : 1318.51f) * t) * env * 8000.0f
             : (sinf(6.283185f * 587.33f * t) + 0.7f * sinf(6.283185f * 880.0f * t) + 0.5f * sinf(6.283185f * 1174.66f * t)) * env * 5800.0f;
         int32_t l = (int32_t)out[i * 2] + (int32_t)val, r = (int32_t)out[i * 2 + 1] + (int32_t)val;
         out[i * 2]     = (l > 32767) ? 32767 : ((l < -32768) ? -32768 : (int16_t)l);
@@ -140,8 +175,8 @@ static int output_thread(SceSize args, void* argp) {
         memset(out, 0, BGM_SAMPLES * 4);
         if (bgm_playing) {
             int has = (ring_head != ring_tail);
-            if (bgm_want) { if (has && vol < 256) { vol += 8; if (vol > 256) vol = 256; } }
-            else { vol -= 24; if (vol < 0) vol = 0; }
+            if (bgm_want) { if (has && vol < 256) { vol += 16; if (vol > 256) vol = 256; } }
+            else { vol -= 32; if (vol < 0) vol = 0; }
             if (has) {
                 const int16_t* src = ring[ring_tail % RING_BLOCKS];
                 for (int i = 0; i < BGM_SAMPLES * 2; i++) out[i] = (int16_t)((src[i] * vol) >> 8);
@@ -168,7 +203,11 @@ void menu_bgm_init(void) {
     if (out_thread_id >= 0) sceKernelStartThread(out_thread_id, 0, 0);
 }
 
-void menu_bgm_set_game(int game_idx) { (void)game_idx; bgm_want = 1; }
+void menu_bgm_set_game(int game_idx) {
+    bgm_track = (game_idx == 3) ? 3 : 0;
+    bgm_want = 1;
+}
+
 void menu_bgm_play_sfx(int sfx_id) { sfx_pos = 0; sfx_type = sfx_id; }
 
 void menu_bgm_stop(void) {
