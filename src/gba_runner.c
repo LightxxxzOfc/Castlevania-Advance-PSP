@@ -177,7 +177,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     retro_set_input_poll(on_input_poll);
     retro_set_input_state(on_input_state);
 
-    RetroGameInfo info = { "game.gba", gba_rom_buffer, gba_rom_loaded_size, NULL };
+    RetroGameInfo info = { gba_rom_found_path, gba_rom_buffer, gba_rom_loaded_size, NULL };
 
     /* O gpSP aloca blocos de 1 MB ate malloc falhar; guarda uma folga para o resto. */
     void* reserve = malloc(2 * 1024 * 1024);
