@@ -102,6 +102,8 @@ static struct { uint8_t type, soul; uint16_t timer; } pend[AOS_PENDING];
 static uint16_t dry[3][64];
 static uint32_t rng_state;
 static uint16_t boss_peak[4];
+static uint16_t cotm_ent_hp[12];
+static uint32_t cotm_ent_fn[12];
 
 static uint16_t rd16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 
@@ -191,8 +193,6 @@ static const char* const cotm_card_names[20] = {
     "Carta Apollo",     "Carta Neptune", "Carta Saturn",     "Carta Uranus", "Carta Pluto"
 };
 
-static uint16_t cotm_ent_hp[12];
-static uint32_t cotm_ent_fn[12];
 
 static int cotm_enemy_card_by_hp(uint16_t max_hp) {
     switch (max_hp) {
