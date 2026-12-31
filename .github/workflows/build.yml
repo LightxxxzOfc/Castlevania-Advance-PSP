@@ -22,16 +22,8 @@ jobs:
           ref: 788192f215ad0a1413f1625b40ebba3423fa0ade
           path: core_gba
 
-      - name: Patch GBA ROM buffer (32MB -> 16MB)
-        run: |
-          sed -i -E \
-            -e 's/(memalign_alloc_aligned|malloc)\( *0x0?2000000/\1(GBA_ROM_CAPACITY/g' \
-            -e '/for *\(/ s/< *0x0?2000000/< GBA_ROM_CAPACITY/g' \
-            -e 's/(rom_?[Ss]ize *= *)0x0?2000000/\1GBA_ROM_CAPACITY/g' \
-            -e 's/(#define +[A-Za-z_]*ROM[A-Za-z_]*SIZE[A-Za-z_]* +)0x0?2000000/\1GBA_ROM_CAPACITY/' \
-            core_gba/src/*.c core_gba/libretro/*.c
-          grep -n 'GBA_ROM_CAPACITY' core_gba/src/*.c core_gba/libretro/*.c
-          sed -i 's/useBios = true;/useBios = false;/g' core_gba/src/*.c core_gba/libretro/*.c 2>/dev/null || true
+      - name: Patch GBA core
+        run: sh tools/patch_core.sh core_gba
 
       - name: Build EBOOT.PBP
         run: |

@@ -17,23 +17,9 @@ static void* check(void* p, size_t n) {
     return p;
 }
 
-static int is_rom_request(size_t n) { return guard_loading && gba_rom_buffer && n == MAX_GBA_ROM_SIZE; }
-
-void* __wrap_malloc(size_t n) {
-    if (is_rom_request(n)) return gba_rom_buffer;
-    return check(__real_malloc(n), n);
-}
-
-void* __wrap_calloc(size_t nmemb, size_t size) {
-    size_t n = nmemb * size;
-    if (is_rom_request(n)) return gba_rom_buffer;
-    return check(__real_calloc(nmemb, size), n);
-}
-
-void* __wrap_realloc(void* ptr, size_t n) {
-    if (ptr == gba_rom_buffer) return gba_rom_buffer;
-    return check(__real_realloc(ptr, n), n);
-}
+void* __wrap_malloc(size_t n) { return check(__real_malloc(n), n); }
+void* __wrap_calloc(size_t nmemb, size_t size) { return check(__real_calloc(nmemb, size), nmemb * size); }
+void* __wrap_realloc(void* ptr, size_t n) { return check(__real_realloc(ptr, n), n); }
 
 void __wrap_free(void* p) {
     if (!p || p == gba_rom_buffer) return;
@@ -41,7 +27,6 @@ void __wrap_free(void* p) {
 }
 
 void* memalign_alloc_aligned(size_t n) {
-    if (is_rom_request(n)) return gba_rom_buffer;
     void* p = check(memalign(64, n), n);
     if (p) memset(p, 0, n);
     return p;

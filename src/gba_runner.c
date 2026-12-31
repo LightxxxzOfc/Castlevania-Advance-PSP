@@ -49,7 +49,7 @@ extern char gba_rom_found_path[];
 #define RETRO_MEMORY_SYSTEM_RAM 2
 
 static int current_widescreen = 0;
-static uint16_t frame_conv[GBA_WIDTH * GBA_HEIGHT];
+static uint16_t __attribute__((aligned(16))) frame_conv[GBA_WIDTH * GBA_HEIGHT];
 static uint16_t keys_now = 0;
 static char core_error[64];
 
@@ -73,12 +73,11 @@ static void on_video_refresh(const void* data, unsigned width, unsigned height, 
     for (unsigned y = 0; y < GBA_HEIGHT && y < height; y++) {
         const uint16_t* row = src + (y * stride);
         uint16_t* dst = &frame_conv[y * GBA_WIDTH];
-        for (unsigned x = 0; x < GBA_WIDTH && x < width; x++) {
-            uint16_t c = row[x];
-            uint16_t r = (c >> 11) & 0x1F;
-            uint16_t g = (c >> 6)  & 0x1F;
-            uint16_t b = c & 0x1F;
-            dst[x] = 0x8000 | (b << 10) | (g << 5) | r;
+        const uint32_t* s32 = (const uint32_t*)row;
+        uint32_t* d32 = (uint32_t*)dst;
+        for (unsigned x = 0; x < GBA_WIDTH / 2; x++) {
+            uint32_t v = s32[x];
+            d32[x] = 0x80008000u | ((v << 10) & 0x7C007C00u) | ((v >> 1) & 0x03E003E0u) | ((v >> 11) & 0x001F001Fu);
         }
     }
     hal_video_render_frame(frame_conv, current_widescreen);
@@ -138,6 +137,11 @@ static int16_t on_input_state(unsigned port, unsigned device, unsigned index, un
 static bool on_environment(unsigned cmd, void* data) {
     if (!data) return false;
     switch (cmd) {
+        case 15: {
+            struct { const char* key; const char* value; } *v = data;
+            if (v->key && !strcmp(v->key, "vbanext_frameskip")) { v->value = "1"; return true; }
+            return false;
+        }
         case 3:  *(bool*)data = true; return true;
         case 10: return true;
         case 9:

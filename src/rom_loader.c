@@ -75,19 +75,33 @@ int rom_loader_load(GameIndex game, char* status_msg, size_t msg_len) {
         return -2;
     }
 
-    size_t alloc_sz = (size <= 8 * 1024 * 1024) ? (8 * 1024 * 1024) : MAX_GBA_ROM_SIZE;
-    gba_rom_buffer = (uint8_t*)memalign(64, alloc_sz);
+    /* sempre 16MB: o core preenche o restante após ROMs menores */
+    gba_rom_buffer = (uint8_t*)memalign(64, MAX_GBA_ROM_SIZE);
     if (!gba_rom_buffer) {
         sceIoClose(fd);
         snprintf(status_msg, msg_len, "Sem RAM p/ ROM: livre %uKB", rom_loader_free_kb());
         return -4;
     }
+    memset(gba_rom_buffer, 0, MAX_GBA_ROM_SIZE);
 
-    memset(gba_rom_buffer, 0, alloc_sz);
-    int bytes_read = sceIoRead(fd, gba_rom_buffer, (SceSize)size);
+    int bytes_read = 0;
+    while (bytes_read < (int)size) {
+        int chunk = (int)size - bytes_read;
+        if (chunk > 256 * 1024) chunk = 256 * 1024;
+        int r = sceIoRead(fd, gba_rom_buffer + bytes_read, chunk);
+        if (r <= 0) break;
+        bytes_read += r;
+    }
     sceIoClose(fd);
 
-    if (bytes_read != (int)size || gba_rom_buffer[0xB2] != 0x96) {
+    if (bytes_read != (int)size) {
+        rom_loader_shutdown();
+        snprintf(status_msg, msg_len, "Erro leitura %s: %d/%d KB", rom_names[game], bytes_read / 1024, (int)size / 1024);
+        return -3;
+    }
+
+    static const uint8_t logo[4] = { 0x24, 0xFF, 0xAE, 0x51 };
+    if (gba_rom_buffer[0xB2] != 0x96 || memcmp(gba_rom_buffer + 4, logo, 4) != 0) {
         rom_loader_shutdown();
         snprintf(status_msg, msg_len, "Erro: arquivo GBA invalido (%s)", rom_names[game]);
         return -3;
