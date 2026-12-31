@@ -12,7 +12,7 @@ fi
 sed -i 's/perf_cb\.perf_log();/if (perf_cb.perf_log) perf_cb.perf_log();/g' "$C/libretro.c"
 
 # 2. Copia a BIOS open-source local (tools/bios_data.S) e injeta fallback em libretro.c sem precisar de Python
-cp tools/bios_data.S "$C/bios_data.S"
+cp tools/bios_data.S "$C/bios_data.S" && mkdir -p "$C/bios" && cp tools/open_gba_bios.bin "$C/bios/open_gba_bios.bin"
 awk '
 /if \(load_bios\(filename_bios\) < 0\)/ {
   print "   if (load_bios(filename_bios) < 0) {"
