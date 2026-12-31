@@ -2,7 +2,6 @@
 #include "hal_video.h"
 #include "hal_audio.h"
 #include "hal_input.h"
-#include "rom_guard.h"
 #include "trophies.h"
 #include <pspkernel.h>
 #include <pspdisplay.h>
@@ -177,28 +176,20 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     retro_set_audio_sample_batch(on_audio_batch);
     retro_set_input_poll(on_input_poll);
     retro_set_input_state(on_input_state);
-    guard_failed = 0;
 
     RetroGameInfo info = { "game.gba", gba_rom_buffer, gba_rom_loaded_size, NULL };
 
-    volatile int ok = 0;
-    if (setjmp(guard_jmp) == 0) {
-        guard_loading = 1;
-        retro_init();
-        ok = retro_load_game(&info);
-    }
-    guard_loading = 0;
-    if (ok && gba_rom_buffer[0xB2] != 0x96) { ok = 0; snprintf(core_error, sizeof(core_error), "core apagou a ROM"); }
+    /* O gpSP aloca blocos de 1 MB ate malloc falhar; guarda uma folga para o resto. */
+    void* reserve = malloc(2 * 1024 * 1024);
+    retro_init();
+    free(reserve);
 
-    if (!ok) {
-        if (guard_failed)
-            snprintf(msg, msg_len, "Sem RAM: pediu %uKB, livre %uKB",
-                     (unsigned)(guard_failed / 1024), (unsigned)(rom_loader_free_kb()));
-        else if (core_error[0])
+    if (!retro_load_game(&info)) {
+        if (core_error[0])
             snprintf(msg, msg_len, "Core: %.43s", core_error);
         else
             snprintf(msg, msg_len, "Erro: retro_load_game recusou a ROM");
-        if (!guard_failed) retro_deinit();
+        retro_deinit();
         rom_loader_shutdown();
         return -1;
     }
