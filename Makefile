@@ -1,23 +1,9 @@
 TARGET = CastlevaniaAdv
 
-CORE_C_SRCS = \
-core_gba/bios.c \
-core_gba/cheats.c \
-core_gba/cpu.c \
-core_gba/cpu_threaded.c \
-core_gba/gba_memory.c \
-core_gba/input.c \
-core_gba/libretro.c \
-core_gba/main.c \
-core_gba/memory.c \
-core_gba/sha1.c \
-core_gba/sound.c \
-core_gba/video.c \
-core_gba/zip.c \
-$(wildcard core_gba/libretro-common/*/*.c)
-
-CORE_S_SRCS = core_gba/mips/mips_stub.S
-CORE_OBJS   = $(CORE_C_SRCS:.c=.o) $(CORE_S_SRCS:.S=.o)
+CORE_ALL_C := $(wildcard core_gba/*.c) $(wildcard core_gba/libretro-common/*/*.c)
+CORE_C_SRCS := $(filter-out core_gba/warm.c, $(CORE_ALL_C))
+CORE_S_SRCS := core_gba/mips/mips_stub.S
+CORE_OBJS   := $(CORE_C_SRCS:.c=.o) $(CORE_S_SRCS:.S=.o)
 
 OBJS = src/main.o src/hal_video.o src/hal_audio.o src/hal_input.o src/rom_loader.o src/menu_bgm.o src/gba_runner.o src/rom_guard.o src/psp_sys_save.o src/trophies.o $(CORE_OBJS)
 
