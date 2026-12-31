@@ -1,7 +1,7 @@
 TARGET = CastlevaniaAdv
 
 CORE_ALL_C := $(wildcard core_gba/*.c) $(wildcard core_gba/libretro/*.c) $(wildcard core_gba/mips/*.c) $(shell find core_gba -path '*/libretro-common/*.c' 2>/dev/null)
-CORE_C_SRCS := $(filter-out core_gba/warm.c, $(CORE_ALL_C))
+CORE_C_SRCS := $(filter-out core_gba/warm.c core_gba/memmap.c, $(CORE_ALL_C))
 CORE_S_SRCS := core_gba/mips/mips_stub.S
 CORE_OBJS   := $(CORE_C_SRCS:.c=.o) $(CORE_S_SRCS:.S=.o)
 
