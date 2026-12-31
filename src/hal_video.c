@@ -163,7 +163,7 @@ static void draw_game_card(int game_idx, int center_x, int center_y, int w, int 
     gu_draw_rect(x0 - 1, y0 - 1, w + 2, h + 2, is_center ? 0xFF444C5C : 0xFF222630);
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexMode(GU_PSM_5551, 0, 0, 0);
-    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+    sceGuTexFunc(GU_TFX_DECAL, GU_TCC_RGB);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
     sceGuTexImage(0, 256, 256, 256, get_card_tex(game_idx));
     sceGuTexFlush();
@@ -275,7 +275,7 @@ void hal_video_render_title(int timer) {
     if (frame_ptr) {
         sceGuEnable(GU_TEXTURE_2D);
         sceGuTexMode(GU_PSM_5551, 0, 0, 0);
-        sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+        sceGuTexFunc(GU_TFX_DECAL, GU_TCC_RGB);
         sceGuTexFilter(GU_LINEAR, GU_LINEAR);
         sceGuTexImage(0, 512, 256, 512, frame_ptr);
         sceGuTexFlush();
@@ -524,7 +524,8 @@ void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
         memcpy(tex_buffer, gba_framebuffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
         sceKernelDcacheWritebackRange(tex_buffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
     } else {
-        src_tex = (const void*)(0x44000000 + (512 * 272 * 2) * 3);
+        extern void* get_gba_frame_texture(void);
+        src_tex = get_gba_frame_texture();
         psm = GU_PSM_5551;
     }
     sceGuStart(GU_DIRECT, gu_list);
@@ -533,7 +534,7 @@ void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     sceGuDisable(GU_ALPHA_TEST);
     sceGuDisable(GU_BLEND);
     sceGuTexMode(psm, 0, 0, 0);
-    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+    sceGuTexFunc(GU_TFX_DECAL, GU_TCC_RGB);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
     sceGuTexImage(0, 256, 256, 256, src_tex);
     sceGuTexFlush();
