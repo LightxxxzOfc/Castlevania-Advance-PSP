@@ -187,9 +187,9 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
         memcpy(rom_dir, gba_rom_found_path, dlen);
         rom_dir[dlen] = 0;
         chdir(rom_dir);
-        rom_base = slash + 1;
+        sceIoChdir(rom_dir);
     }
-    RetroGameInfo info = { rom_base, gba_rom_buffer, gba_rom_loaded_size, NULL };
+    RetroGameInfo info = { gba_rom_found_path, gba_rom_buffer, gba_rom_loaded_size, NULL };
 
     /* O gpSP aloca blocos de 1 MB ate malloc falhar; guarda uma folga para o resto. */
     void* reserve = malloc(2 * 1024 * 1024);
