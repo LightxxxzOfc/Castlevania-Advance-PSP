@@ -52,6 +52,8 @@ extern void retro_reset(void);
 extern bool retro_load_game(const RetroGameInfo* info);
 extern void retro_unload_game(void);
 extern void retro_get_system_av_info(RetroAvInfo* info);
+extern void* retro_get_memory_data(unsigned id);
+extern size_t retro_get_memory_size(unsigned id);
 extern void retro_set_video_refresh(void (*cb)(const void*, unsigned, unsigned, size_t));
 extern void retro_set_audio_sample(void (*cb)(int16_t, int16_t));
 extern void retro_set_audio_sample_batch(size_t (*cb)(const int16_t*, size_t));
@@ -242,14 +244,26 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
 
     if (game != 0) {
         skip_output = 1;
-        for (int bf = 0; bf < 600; bf++) {
-            keys_now = (bf > 60 && (bf % 20) < 5) ? ((bf % 40 < 20) ? GBA_KEY_START : GBA_KEY_A) : 0;
+        int skip_lim = (game == 1) ? 380 : 540;
+        for (int bf = 0; bf < skip_lim; bf++) {
+            keys_now = (bf > 45 && bf < skip_lim - 40 && (bf % 24) < 4) ? GBA_KEY_START : 0;
             retro_run();
         }
         keys_now = 0;
         skip_output = 0;
     }
     hal_audio_init();
+    {
+        static const char* srm_names[3] = { "cotm.srm", "hod.srm", "aos.srm" };
+        char srm_path[320];
+        snprintf(srm_path, sizeof(srm_path), "%s/%s", save_dir_path, srm_names[(int)game]);
+        void* sram = retro_get_memory_data(0);
+        size_t sram_sz = retro_get_memory_size(0);
+        if (sram && sram_sz > 0) {
+            FILE* f = fopen(srm_path, "rb");
+            if (f) { fread(sram, 1, sram_sz, f); fclose(f); }
+        }
+    }
     trophies_session_start((int)game, ewram, 0x40000, gamepak_rom, (size_t)gamepak_size);
     hal_video_reset_overlays();
 
@@ -288,6 +302,17 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
         }
     }
 
+    {
+        static const char* srm_names[3] = { "cotm.srm", "hod.srm", "aos.srm" };
+        char srm_path[320];
+        snprintf(srm_path, sizeof(srm_path), "%s/%s", save_dir_path, srm_names[(int)game]);
+        void* sram = retro_get_memory_data(0);
+        size_t sram_sz = retro_get_memory_size(0);
+        if (sram && sram_sz > 0) {
+            FILE* f = fopen(srm_path, "wb");
+            if (f) { fwrite(sram, 1, sram_sz, f); fclose(f); }
+        }
+    }
     retro_unload_game();
     retro_deinit();
     hal_audio_shutdown();
