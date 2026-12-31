@@ -75,14 +75,14 @@ int rom_loader_load(GameIndex game, char* status_msg, size_t msg_len) {
         return -2;
     }
 
-    /* sempre 16MB: o core preenche o restante após ROMs menores */
-    gba_rom_buffer = (uint8_t*)memalign(64, MAX_GBA_ROM_SIZE);
+    size_t alloc_sz = ((size_t)size + 63u) & ~63u;
+    gba_rom_buffer = (uint8_t*)memalign(64, alloc_sz);
     if (!gba_rom_buffer) {
         sceIoClose(fd);
-        snprintf(status_msg, msg_len, "Sem RAM p/ ROM: livre %uKB", rom_loader_free_kb());
+        snprintf(status_msg, msg_len, "Sem RAM p/ ROM (%uKB): livre %uKB", (unsigned)(alloc_sz / 1024), rom_loader_free_kb());
         return -4;
     }
-    memset(gba_rom_buffer, 0, MAX_GBA_ROM_SIZE);
+    memset(gba_rom_buffer, 0, alloc_sz);
 
     int bytes_read = 0;
     while (bytes_read < (int)size) {
