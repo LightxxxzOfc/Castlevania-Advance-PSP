@@ -124,7 +124,8 @@ static bool on_environment(unsigned cmd, void* data) {
     switch (cmd) {
         case 15: {
             struct { const char* key; const char* value; } *v = data;
-            if (v->key && !strcmp(v->key, "vbanext_frameskip")) { v->value = "2"; return true; }
+            if (v->key && !strcmp(v->key, "vbanext_frameskip")) { v->value = "auto"; return true; }
+            if (v->key && !strcmp(v->key, "vbanext_frameskip_threshold")) { v->value = "33"; return true; }
             return false;
         }
         case 16: *(bool*)data = false; return true;

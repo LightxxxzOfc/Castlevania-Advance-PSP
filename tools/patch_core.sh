@@ -18,6 +18,17 @@ sed -i -E 's/(map\[(8|9|10|12)\]\.mask = )0x1FFFFFF;/\10xFFFFFF;/' "$G"
 
 sed -i 's/useBios = true;/useBios = false;/g' "$C"/src/*.c "$L"
 
+# Converte systemColorMap16 de RGB565 para BGR565 nativo do PSP (zero custo por frame)
+python3 -c '
+p = "'"$L"'"
+t = open(p).read()
+old = "systemColorMap16[i] = ((i & 0x1f) << 11) | (((i & 0x3e0) >> 5) << 6) | ((i & 0x7c00) >> 10);"
+new = "systemColorMap16[i] = ((i & 0x1f)) | (((i & 0x3e0) >> 5) << 6) | (((i & 0x7c00) >> 10) << 11);"
+assert old in t, "systemColorMap16 nao encontrado"
+open(p, "w").write(t.replace(old, new))
+'
+
+
 # Falha o build se algum patch não entrou
 grep -q 'rom = gba_rom_buffer;' "$G"
 grep -q 'extern uint8_t \*gba_rom_buffer;' "$G"

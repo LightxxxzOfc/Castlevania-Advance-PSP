@@ -532,7 +532,6 @@ void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, vertices);
     draw_overlays();
     sceGuFinish();
-    sceGuSync(0, 0);
     sceGuSwapBuffers();
 }
 
