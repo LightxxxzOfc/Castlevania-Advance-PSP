@@ -20,6 +20,11 @@ find "$C" -type f \( -name "*.h" -o -name "*.c" \) -exec sed -i \
   -e 's/RAM_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/RAM_TRANSLATION_CACHE_SIZE (1024 * 512)/g' \
   -e 's/BIOS_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/BIOS_TRANSLATION_CACHE_SIZE (1024 * 128)/g' {} + 2>/dev/null || true
 
-# Compila o núcleo TempGBA-libretro como biblioteca estática (libretro_tempgba.a) usando o Makefile.libretro oficial dele
-make -C "$C" -f Makefile.libretro platform=psp clean || true
-make -C "$C" -f Makefile.libretro platform=psp -j$(nproc) STATIC_LINKING=1
+# Descobre o Makefile correto do TempGBA-libretro (Makefile.libretro ou Makefile)
+MK="Makefile"
+if [ -f "$C/Makefile.libretro" ]; then
+  MK="Makefile.libretro"
+fi
+
+make -C "$C" -f "$MK" platform=psp1 clean || true
+make -C "$C" -f "$MK" platform=psp1 -j$(nproc) STATIC_LINKING=1
