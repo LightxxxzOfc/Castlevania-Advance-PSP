@@ -49,7 +49,7 @@ extern char gba_rom_found_path[];
 #define RETRO_MEMORY_SYSTEM_RAM 2
 
 static int current_widescreen = 0;
-static uint16_t __attribute__((aligned(16))) frame_conv[GBA_WIDTH * GBA_HEIGHT];
+static uint16_t __attribute__((aligned(64))) frame_conv[256 * GBA_HEIGHT];
 static uint16_t keys_now = 0;
 static char core_error[64];
 
@@ -63,13 +63,17 @@ static void core_log(int level, const char* fmt, ...) {
 }
 
 static void on_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
-    (void)width; (void)height; (void)pitch;
+    (void)width; (void)height;
     if (!data) return;
-    const uint32_t* s32 = (const uint32_t*)data;
-    uint32_t* d32 = (uint32_t*)frame_conv;
-    for (int i = 0; i < (256 * GBA_HEIGHT) / 2; i++) {
-        uint32_t v = s32[i];
-        d32[i] = ((v & 0x001F001Fu) << 11) | (v & 0x07E007E0u) | ((v >> 11) & 0x001F001Fu);
+    int stride = (int)(pitch / 2);
+    const uint16_t* src = (const uint16_t*)data;
+    for (int y = 0; y < GBA_HEIGHT; y++) {
+        const uint32_t* s32 = (const uint32_t*)(src + y * stride);
+        uint32_t* d32 = (uint32_t*)(frame_conv + y * 256);
+        for (int x = 0; x < GBA_WIDTH / 2; x++) {
+            uint32_t v = s32[x];
+            d32[x] = ((v & 0x001F001Fu) << 11) | (v & 0x07E007E0u) | ((v >> 11) & 0x001F001Fu);
+        }
     }
     hal_video_render_frame(frame_conv, current_widescreen);
 }
