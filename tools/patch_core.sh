@@ -17,6 +17,8 @@ sed -i '/rom/s/0x1FFFFF\([CEF]\)\([])]\)/0xFFFFF\1\2/g; /rom/s/(a) & 0x1ffffff\]
 sed -i -E 's/(map\[(8|9|10|12)\]\.mask = )0x1FFFFFF;/\10xFFFFFF;/' "$G"
 
 sed -i 's/useBios = true;/useBios = false;/g' "$C"/src/*.c "$L"
+sed -i '/systemColorMap16\[i\]/s/<< *11/<< 0/; /systemColorMap16\[i\]/s/>> *10/>> 10) << 11/; /systemColorMap16\[i\]/s/((i & 0x7c00)/(((i \& 0x7c00)/' "$L"
+grep -q 'systemColorMap16\[i\].*<< 11' "$L"
 sed -i 's/systemColorMap16\[i\] = ((i & 0x1f) << 11) | (((i & 0x3e0) >> 5) << 6) | ((i & 0x7c00) >> 10);/systemColorMap16[i] = (i \& 0x1f) | (((i \& 0x3e0) >> 5) << 6) | (((i \& 0x7c00) >> 10) << 11);/' "$L"
 grep -q '(i & 0x7c00) >> 10) << 11' "$L"
 
