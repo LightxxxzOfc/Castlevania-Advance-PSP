@@ -15,7 +15,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Cache TempGBA static library
+        id: cache-core
+        uses: actions/cache@v4
+        with:
+          path: core_gba
+          key: tempgba-psp1-${{ hashFiles('tools/patch_core.sh') }}
+
       - name: Fetch TempGBA Libretro core
+        if: steps.cache-core.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with:
           repository: libretro/TempGBA-libretro
@@ -23,6 +31,7 @@ jobs:
           path: core_gba
 
       - name: Patch TempGBA core for PSP
+        if: steps.cache-core.outputs.cache-hit != 'true'
         run: sh tools/patch_core.sh core_gba
 
       - name: Build EBOOT.PBP
