@@ -284,7 +284,7 @@ static const uint16_t* get_title_frame_ptr(int idx) {
     if (title_ram_pool && title_ram_frames > 0) {
         if (idx < 0) idx = 0;
         if (idx >= title_ram_frames) idx = title_ram_frames - 1;
-        return (const uint16_t*)(0x40000000 | (uintptr_t)(title_ram_pool + ((size_t)idx * 256 * 144)));
+        return title_ram_pool + ((size_t)idx * 256 * 144);
     }
     return NULL;
 }
@@ -328,6 +328,10 @@ void hal_video_render_title(int timer) {
         tv[0].u = 0;   tv[0].v = 0;   tv[0].x = 0;   tv[0].y = 0;   tv[0].z = 0;
         tv[1].u = 256; tv[1].v = 144; tv[1].x = 480; tv[1].y = 272; tv[1].z = 0;
         sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, tv);
+        if ((timer / 24) % 2 == 0) {
+            gu_draw_text_centered(216, "PRESS ANY BUTTON", 0xFFFFFFFF, 1, 1);
+        }
+        gu_draw_text(14, 256, "Ver. 1.0.0", 0xFFCCCCCC);
     } else {
         gu_draw_grad_rect(0, 0, 480, 272, 0xFF180814, 0xFF481822);
         gu_draw_text_centered(76,  "Castlevania", 0xFFF4F6FF, 3, 3);

@@ -37,6 +37,16 @@ jobs:
           fi
           grep -n 'GBA_ROM_CAPACITY' core_gba/src/*.c core_gba/libretro/*.c
           sed -i 's/useBios = true;/useBios = false;/g' core_gba/src/*.c core_gba/libretro/*.c 2>/dev/null || true
+          python3 - << 'PY'
+import glob
+for path in glob.glob("core_gba/src/*.cpp") + glob.glob("core_gba/src/*.c"):
+    with open(path, "r", errors="ignore") as fp:
+        txt = fp.read()
+    if "systemDrawScreen(" in txt and "extern int psp_skip_render;" not in txt:
+        txt = "extern int psp_skip_render;\n" + txt.replace("systemDrawScreen();", "if (!psp_skip_render) systemDrawScreen();")
+        with open(path, "w") as fp:
+            fp.write(txt)
+PY
 
       - name: Build EBOOT.PBP
         run: |
