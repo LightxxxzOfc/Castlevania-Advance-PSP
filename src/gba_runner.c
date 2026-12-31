@@ -44,7 +44,6 @@ extern void retro_set_input_poll(void (*cb)(void));
 extern void retro_set_input_state(int16_t (*cb)(unsigned, unsigned, unsigned, unsigned));
 extern void retro_set_environment(bool (*cb)(unsigned, void*));
 extern char gba_rom_found_path[];
-extern uint16_t systemColorMap16[65536];
 
 #define RETRO_MEMORY_SAVE_RAM   0
 #define RETRO_MEMORY_SYSTEM_RAM 2
@@ -66,7 +65,13 @@ static void core_log(int level, const char* fmt, ...) {
 static void on_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
     (void)width; (void)height; (void)pitch;
     if (!data) return;
-    hal_video_render_frame((const uint16_t*)data, current_widescreen);
+    const uint32_t* s32 = (const uint32_t*)data;
+    uint32_t* d32 = (uint32_t*)frame_conv;
+    for (int i = 0; i < (256 * GBA_HEIGHT) / 2; i++) {
+        uint32_t v = s32[i];
+        d32[i] = ((v & 0x001F001Fu) << 11) | (v & 0x07E007E0u) | ((v >> 11) & 0x001F001Fu);
+    }
+    hal_video_render_frame(frame_conv, current_widescreen);
 }
 
 static int16_t out_block[AUDIO_BUFFER_SAMPLES * 2];
@@ -174,10 +179,6 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     if (setjmp(guard_jmp) == 0) {
         guard_loading = 1;
         retro_init();
-        for (int i = 0; i < 65536; i++) {
-            uint16_t c = systemColorMap16[i];
-            systemColorMap16[i] = (uint16_t)(((c & 0x1Fu) << 11) | (c & 0x07E0u) | ((c >> 11) & 0x1Fu));
-        }
         ok = retro_load_game(&info);
     }
     guard_loading = 0;
