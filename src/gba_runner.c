@@ -240,7 +240,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     rs_step = (uint32_t)(rate * 65536.0 / (double)PSP_AUDIO_FREQ);
     rs_phase = 0; out_count = 0; rs_prev_l = rs_prev_r = 0;
 
-    if (game == 2) {
+    if (game != 0) {
         skip_output = 1;
         for (int bf = 0; bf < 600; bf++) {
             keys_now = (bf > 60 && (bf % 20) < 5) ? ((bf % 40 < 20) ? GBA_KEY_START : GBA_KEY_A) : 0;

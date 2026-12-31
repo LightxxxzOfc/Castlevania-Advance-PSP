@@ -5,7 +5,6 @@
 #include <pspkernel.h>
 
 void* map_jit_block(size_t size) {
-    if (size > 2 * 1024 * 1024) size = 2 * 1024 * 1024;
     void* p = memalign(64, size);
     if (p) memset(p, 0, size);
     sceKernelDcacheWritebackInvalidateAll();
