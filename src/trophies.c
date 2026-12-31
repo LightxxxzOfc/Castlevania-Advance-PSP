@@ -166,7 +166,7 @@ void trophies_session_start(int game, const uint8_t* wram, size_t wram_size,
     cur_game = game;
     ram = (wram && wram_size >= 0x40000) ? wram : NULL;
     stable = 0; primed = 0;
-    memset(boss_peak, 0, sizeof(boss_peak));
+    memset(boss_peak, 0, sizeof(boss_peak)); memset(cotm_ent_fn, 0, sizeof(cotm_ent_fn));
     aos_rom = rom; aos_rom_size = rom_size;
     memset(ent_id, 0, sizeof(ent_id));
     memset(pend, 0, sizeof(pend));
@@ -181,6 +181,67 @@ static int in_play(void) {
         return hp > 0 && hp <= 9999 && lv >= 1 && lv <= 99;
     }
     return (rd16(ram + HOD_RELICS) & 0xF000) == 0;
+}
+
+
+static const char* const cotm_card_names[20] = {
+    "Carta Salamander", "Carta Serpent", "Carta Mandragora", "Carta Golem", "Carta Cockatrice",
+    "Carta Manticore",  "Carta Griffin", "Carta Thunderbird","Carta Unicorn","Carta Black Dog",
+    "Carta Mercury",    "Carta Venus",   "Carta Jupiter",    "Carta Mars",   "Carta Diana",
+    "Carta Apollo",     "Carta Neptune", "Carta Saturn",     "Carta Uranus", "Carta Pluto"
+};
+
+static uint16_t cotm_ent_hp[12];
+static uint32_t cotm_ent_fn[12];
+
+static int cotm_enemy_card_by_hp(uint16_t max_hp) {
+    switch (max_hp) {
+        case 40:  return 11;
+        case 35:  return 1;
+        case 20:  return 10;
+        case 45:  return 2;
+        case 85:  return 12;
+        case 70:  return 0;
+        case 120: return 13;
+        case 160: return 3;
+        case 190: return 14;
+        case 210: return 4;
+        case 260: return 5;
+        case 310: return 15;
+        case 340: return 6;
+        case 380: return 16;
+        case 420: return 7;
+        case 480: return 17;
+        case 520: return 8;
+        case 620: return 18;
+        case 750: return 9;
+        case 900: return 19;
+        default:  return -1;
+    }
+}
+
+static void cotm_scan_card_drops(void) {
+    const uint8_t* c = ram + COTM_CARDS;
+    for (int i = 0; i < 12; i++) {
+        const uint8_t* e = ram + 0x001EC + i * 0x58;
+        uint32_t fn = (uint32_t)rd16(e) | ((uint32_t)rd16(e + 2) << 16);
+        uint16_t hp = rd16(e + 0x1C);
+        uint16_t mhp = rd16(e + 0x1E);
+        if (fn && hp > 0 && hp < 0x8000 && mhp > 0 && mhp < 0x8000) {
+            cotm_ent_fn[i] = fn;
+            cotm_ent_hp[i] = mhp;
+        } else if (cotm_ent_fn[i] && (hp == 0 || hp >= 0x8000)) {
+            int cid = cotm_enemy_card_by_hp(cotm_ent_hp[i]);
+            if (cid >= 0 && cid < 20 && !c[cid]) {
+                hal_video_draw_gadget(cid >= 10 ? 1 : 3, 1, cotm_card_names[cid]);
+            }
+            cotm_ent_fn[i] = 0;
+            cotm_ent_hp[i] = 0;
+        } else {
+            cotm_ent_fn[i] = 0;
+            cotm_ent_hp[i] = 0;
+        }
+    }
 }
 
 static void cotm_bosses(void) {
@@ -219,6 +280,7 @@ static void cotm_frame(void) {
 
     static const int relic[5] = { 0, 1, 2, 6, 7 };
     for (int i = 0; i < 5; i++) if (ram[COTM_RELICS + relic[i]]) unlock(5 + i);
+    cotm_scan_card_drops();
     cotm_bosses();
 }
 
@@ -263,13 +325,17 @@ static int soul_name(int type, int id, char* out, int max) {
     return n;
 }
 
-static void aos_gadget(int type, int id, int owned, int got) {
-    static const char* const kind[3] = { "Alma Vermelha", "Alma Azul", "Alma Amarela" };
-    char name[19], text[24];
-    if (owned && soul_name(type, id, name, got ? 17 : 19))
-        snprintf(text, sizeof(text), "%s%s", name, got ? " +" : "");
+static void aos_gadget(int type, int id, int cnt, int got) {
+    char name[16], text[24];
+    if (cnt <= 0 && !got) {
+        hal_video_draw_gadget(type, 0, "???");
+        return;
+    }
+    int q = (cnt > 0) ? cnt : 1;
+    if (soul_name(type, id, name, got ? 14 : 16))
+        snprintf(text, sizeof(text), "%s %dx%s", name, q, got ? " +" : "");
     else
-        snprintf(text, sizeof(text), "%s%s", kind[type], got ? " +" : "");
+        snprintf(text, sizeof(text), "Alma %dx%s", q, got ? " +" : "");
     hal_video_draw_gadget(type, 1, text);
 }
 
@@ -309,7 +375,7 @@ static void aos_dry_kill(int type, int id) {
     if (chance > 0 && (int)(rng_state % 100u) < chance) {
         dry[type][id] = 0;
         aos_grant(type, id);
-        aos_gadget(type, id, 1, 1);
+        aos_gadget(type, id, soul_count(ram + AOS_BULLET, type, id), 1);
     }
 }
 
@@ -317,7 +383,7 @@ static void aos_on_kill(int enemy) {
     const uint8_t* e = aos_tab + enemy * 36;
     int type = e[23], id = e[24];
     if (type > 2 || id < 1 || id > soul_max[type]) return;
-    aos_gadget(type, id, soul_count(ram + AOS_BULLET, type, id) > 0, 0);
+    aos_gadget(type, id, soul_count(ram + AOS_BULLET, type, id), 0);
     if (!pity_soul(type, id)) return;
     for (int i = 0; i < AOS_PENDING; i++)
         if (!pend[i].timer) {
@@ -360,7 +426,7 @@ static void aos_frame(void) {
             dry[ct][ci] = 0;
             for (int i = 0; i < AOS_PENDING; i++)
                 if (pend[i].soul == ci && pend[i].type == ct) pend[i].timer = 0;
-            aos_gadget(ct, ci, 1, 1);
+            aos_gadget(ct, ci, soul_count(souls, ct, ci), 1);
         }
         if (aos_tab) aos_scan_kills();
         for (int i = 0; i < AOS_PENDING; i++)

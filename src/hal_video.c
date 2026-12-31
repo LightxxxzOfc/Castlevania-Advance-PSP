@@ -535,18 +535,30 @@ void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     sceGuDisable(GU_BLEND);
     sceGuTexMode(psm, 0, 0, 0);
     sceGuTexFunc(GU_TFX_DECAL, GU_TCC_RGB);
-    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+    sceGuTexFilter(GU_NEAREST, GU_NEAREST);
     sceGuTexImage(0, 256, 256, 256, src_tex);
     sceGuTexFlush();
+
+    int x0 = widescreen ? 12 : 48;
+    int x1 = widescreen ? 468 : 432;
 
     TexVertex* vertices = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
     vertices[0].u = 0; vertices[0].v = 0;
     vertices[1].u = GBA_WIDTH; vertices[1].v = GBA_HEIGHT;
-    vertices[0].x = widescreen ? 12 : 48; vertices[0].y = 0;
-    vertices[1].x = widescreen ? 468 : 432; vertices[1].y = PSP_SCR_HEIGHT;
+    vertices[0].x = x0; vertices[0].y = 0;
+    vertices[1].x = x1; vertices[1].y = PSP_SCR_HEIGHT;
     vertices[0].z = 0; vertices[1].z = 0;
 
+    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGB);
+    sceGuColor(0xFFFFFFFF);
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, vertices);
+
+    sceGuEnable(GU_BLEND);
+    sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, 0x262626, 0xF2F2F2);
+    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, vertices);
+    sceGuDisable(GU_BLEND);
+    sceGuTexFunc(GU_TFX_DECAL, GU_TCC_RGB);
+
     draw_overlays();
     sceGuFinish();
     sceGuSwapBuffers();

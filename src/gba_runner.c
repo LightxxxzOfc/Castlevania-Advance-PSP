@@ -5,6 +5,7 @@
 #include "trophies.h"
 #include <pspkernel.h>
 #include <pspdisplay.h>
+#include <psppower.h>
 #include <stdbool.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -59,6 +60,8 @@ extern void retro_set_input_state(int16_t (*cb)(unsigned, unsigned, unsigned, un
 extern void retro_set_environment(bool (*cb)(unsigned, void*));
 extern char gba_rom_found_path[];
 extern uint8_t ewram[];
+extern uint8_t* gamepak_rom;
+extern u32 gamepak_size;
 
 static int current_widescreen = 0;
 static uint16_t __attribute__((aligned(64))) frame_conv[256 * GBA_HEIGHT];
@@ -110,11 +113,16 @@ static int out_count = 0;
 static uint32_t rs_step = 0x10000, rs_phase = 0;
 static int16_t rs_prev_l = 0, rs_prev_r = 0;
 
+static int32_t lp_l = 0, lp_r = 0;
 static void resample_push(int16_t l, int16_t r) {
+    lp_l += (((int32_t)l * 295 >> 8) - lp_l) >> 1;
+    lp_r += (((int32_t)r * 295 >> 8) - lp_r) >> 1;
+    int32_t cl = lp_l < -32767 ? -32767 : (lp_l > 32767 ? 32767 : lp_l);
+    int32_t cr = lp_r < -32767 ? -32767 : (lp_r > 32767 ? 32767 : lp_r);
     while (rs_phase < 0x10000) {
         int f = (int)(rs_phase >> 2);
-        out_block[out_count * 2]     = (int16_t)(rs_prev_l + (((l - rs_prev_l) * f) >> 14));
-        out_block[out_count * 2 + 1] = (int16_t)(rs_prev_r + (((r - rs_prev_r) * f) >> 14));
+        out_block[out_count * 2]     = (int16_t)(rs_prev_l + (((cl - rs_prev_l) * f) >> 14));
+        out_block[out_count * 2 + 1] = (int16_t)(rs_prev_r + (((cr - rs_prev_r) * f) >> 14));
         if (++out_count >= AUDIO_BUFFER_SAMPLES) {
             hal_audio_push_samples(out_block, AUDIO_BUFFER_SAMPLES);
             out_count = 0;
@@ -122,8 +130,8 @@ static void resample_push(int16_t l, int16_t r) {
         rs_phase += rs_step;
     }
     rs_phase -= 0x10000;
-    rs_prev_l = l;
-    rs_prev_r = r;
+    rs_prev_l = (int16_t)cl;
+    rs_prev_r = (int16_t)cr;
 }
 
 static void on_audio_sample(int16_t left, int16_t right) { resample_push(left, right); }
@@ -161,8 +169,8 @@ static bool on_environment(unsigned cmd, void* data) {
     switch (cmd) {
         case 15: {
             struct { const char* key; const char* value; } *v = data;
-            if (v->key && !strcmp(v->key, "tempgba_frameskip_type")) { v->value = "off"; return true; }
-            if (v->key && !strcmp(v->key, "tempgba_frameskip_value")) { v->value = "0"; return true; }
+            if (v->key && !strcmp(v->key, "tempgba_frameskip_type")) { v->value = "auto"; return true; }
+            if (v->key && !strcmp(v->key, "tempgba_frameskip_value")) { v->value = "1"; return true; }
             return false;
         }
         case 16: *(bool*)data = false; return true;
@@ -187,6 +195,7 @@ static bool on_environment(unsigned cmd, void* data) {
 }
 
 int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_running, char* msg, size_t msg_len) {
+    scePowerSetClockFrequency(333, 333, 166);
     hal_video_free_title();
     current_widescreen = *widescreen_flag;
     core_error[0] = 0;
@@ -226,7 +235,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     rs_phase = 0; out_count = 0; rs_prev_l = rs_prev_r = 0;
 
     hal_audio_init();
-    trophies_session_start((int)game, ewram, 0x40000, NULL, 0);
+    trophies_session_start((int)game, ewram, 0x40000, gamepak_rom, (size_t)gamepak_size);
     hal_video_reset_overlays();
 
     uint16_t last_keys = 0xFFFF;
