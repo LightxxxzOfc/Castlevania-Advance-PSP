@@ -66,6 +66,7 @@ extern u32 gamepak_size;
 static int current_widescreen = 0;
 static uint16_t __attribute__((aligned(64))) frame_conv[256 * GBA_HEIGHT];
 static uint16_t keys_now = 0;
+static int skip_output = 0;
 static char core_error[64];
 static char app_base_dir[256] = "ms0:/PSP/GAME/CastlevaniaAdv";
 static char save_dir_path[280] = "ms0:/PSP/GAME/CastlevaniaAdv/saves";
@@ -89,6 +90,7 @@ static void core_log(int level, const char* fmt, ...) {
 }
 
 static void on_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
+    if (skip_output) return;
     (void)width; (void)height;
     if (!data) return;
     if (data == (const void*)-1) {
@@ -134,9 +136,10 @@ static void resample_push(int16_t l, int16_t r) {
     rs_prev_r = (int16_t)cr;
 }
 
-static void on_audio_sample(int16_t left, int16_t right) { resample_push(left, right); }
+static void on_audio_sample(int16_t left, int16_t right) { if (!skip_output) resample_push(left, right); }
 
 static size_t on_audio_batch(const int16_t* data, size_t frames) {
+    if (skip_output) return frames;
     if (data) {
         for (size_t i = 0; i < frames; i++) resample_push(data[i * 2], data[i * 2 + 1]);
     }
@@ -234,17 +237,15 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     rs_step = (uint32_t)(rate * 65536.0 / (double)PSP_AUDIO_FREQ);
     rs_phase = 0; out_count = 0; rs_prev_l = rs_prev_r = 0;
 
-    retro_set_video_refresh(NULL);
-    retro_set_audio_sample(NULL);
-    retro_set_audio_sample_batch(NULL);
-    for (int bf = 0; bf < 300; bf++) {
-        keys_now = (bf > 30 && (bf % 16) < 4) ? (GBA_KEY_START | GBA_KEY_A) : 0;
-        retro_run();
+    if (game != 0) {
+        skip_output = 1;
+        for (int bf = 0; bf < 300; bf++) {
+            keys_now = (bf > 30 && (bf % 16) < 4) ? (GBA_KEY_START | GBA_KEY_A) : 0;
+            retro_run();
+        }
+        keys_now = 0;
+        skip_output = 0;
     }
-    keys_now = 0;
-    retro_set_video_refresh(on_video_refresh);
-    retro_set_audio_sample(on_audio_sample);
-    retro_set_audio_sample_batch(on_audio_batch);
     hal_audio_init();
     trophies_session_start((int)game, ewram, 0x40000, gamepak_rom, (size_t)gamepak_size);
     hal_video_reset_overlays();
