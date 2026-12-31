@@ -62,5 +62,25 @@ if [ -f "$C/memory.c" ]; then
   sed -i 's/return ADDRESS##type(read_rom_block, address & 0x7FFF);/if (!read_rom_block) return 0; return ADDRESS##type(read_rom_block, address \& 0x7FFF);/g' "$C/memory.c"
 fi
 
+
+# 7. Espelha cartucho (8MB -> 32MB) para evitar pagina NULL em 0x088006b6 (corrige crash HoD) e ajusta buffer para 8MB
+if [ -f "$C/memory.c" ]; then
+  sed -i 's/gamepak_ram_buffer_size = 32 \* 1024 \* 1024;/gamepak_ram_buffer_size = 8 * 1024 * 1024;/g' "$C/memory.c"
+  awk '
+  /MAP_REGION\(read, 0x8000000, 0x8000000 \+ gamepak_size, 1024, gamepak_rom\);/ {
+    print "    u32 base;"
+    print "    for (base = 0x8000000; base < 0xE000000; base += gamepak_size) {"
+    print "      u32 end = (base + gamepak_size <= 0xE000000) ? (base + gamepak_size) : 0xE000000;"
+    print "      MAP_REGION(read, base, end, 1024, gamepak_rom);"
+    print "    }"
+    skip=5
+    next
+  }
+  skip > 0 { skip--; next }
+  { print }
+  ' "$C/memory.c" > "$C/memory.c.tmp" && mv "$C/memory.c.tmp" "$C/memory.c"
+fi
+
+
 make -C "$C" -f Makefile platform=psp1 clean || true
 make -C "$C" -f Makefile platform=psp1 -j$(nproc) STATIC_LINKING=1
