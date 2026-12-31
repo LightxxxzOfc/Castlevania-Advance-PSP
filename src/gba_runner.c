@@ -177,7 +177,6 @@ static bool on_environment(unsigned cmd, void* data) {
             struct { const char* key; const char* value; } *v = data;
             if (v->key && !strcmp(v->key, "tempgba_frameskip_type")) { v->value = "auto"; return true; }
             if (v->key && !strcmp(v->key, "tempgba_frameskip_value")) { v->value = "1"; return true; }
-            if (v->key && !strcmp(v->key, "tempgba_dynarec") && current_game == 1) { v->value = "disabled"; return true; }
             return false;
         }
         case 16: *(bool*)data = false; return true;
