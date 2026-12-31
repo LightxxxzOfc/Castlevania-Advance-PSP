@@ -71,7 +71,7 @@ static int skip_toggle = 0;
 
 static void on_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
     if (!data) return;
-    if ((skip_toggle ^= 1) == 0) return;
+    if ((++skip_toggle % 3) != 0) return;
     const uint16_t* src = (const uint16_t*)data;
     int stride = (int)(pitch / 2);
     for (unsigned y = 0; y < GBA_HEIGHT && y < height; y++) {

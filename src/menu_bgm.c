@@ -9,7 +9,7 @@
 #define BGM_SAMPLES 4096
 #define BLOCK_BYTES (BGM_SAMPLES * 4)
 #define RING_BLOCKS 64
-#define LOOP_FADE_BYTES (44100 * 4 * 3 / 4)
+#define LOOP_FADE_BYTES (22050 * 4 * 3 / 4)
 
 static volatile int bgm_running = 0;
 static volatile int bgm_want = 0;
@@ -105,7 +105,7 @@ static void mix_menu_sfx(int16_t* out, int count) {
     int pos = sfx_pos, dur = (type == 1) ? 3400 : 8800;
     for (int i = 0; i < count; i++) {
         if (pos >= dur) { sfx_type = 0; break; }
-        float t = (float)pos / 44100.0f, env = 1.0f - ((float)pos / (float)dur);
+        float t = (float)pos / 22050.0f, env = 1.0f - ((float)pos / (float)dur);
         env *= env;
         float val = (type == 1)
             ? sinf(6.283185f * ((pos < 1250) ? 987.77f : 1318.51f) * t) * env * 8000.0f
