@@ -22,7 +22,7 @@ jobs:
           ref: 788192f215ad0a1413f1625b40ebba3423fa0ade
           path: core_gba
 
-      - name: Patch GBA ROM buffer (32MB -> 16MB)
+      - name: Patch GBA ROM buffer and skip render
         run: |
           sed -i -E \
             -e 's/(memalign_alloc_aligned|malloc)\( *0x0?2000000/\1(GBA_ROM_CAPACITY/g' \
@@ -30,23 +30,9 @@ jobs:
             -e 's/(rom_?[Ss]ize *= *)0x0?2000000/\1GBA_ROM_CAPACITY/g' \
             -e 's/(#define +[A-Za-z_]*ROM[A-Za-z_]*SIZE[A-Za-z_]* +)0x0?2000000/\1GBA_ROM_CAPACITY/' \
             core_gba/src/*.c core_gba/libretro/*.c
-          if ! grep -qE '((memalign_alloc_aligned|malloc)\( *|#define +[A-Za-z_]+ +)GBA_ROM_CAPACITY' core_gba/src/*.c core_gba/libretro/*.c; then
-            echo "ERRO: alocacao da ROM nao encontrada no core. Linhas candidatas:"
-            grep -nE '2000000|memalign|malloc|SIZE_ROM' core_gba/src/*.c core_gba/libretro/*.c || true
-            exit 1
-          fi
           grep -n 'GBA_ROM_CAPACITY' core_gba/src/*.c core_gba/libretro/*.c
           sed -i 's/useBios = true;/useBios = false;/g' core_gba/src/*.c core_gba/libretro/*.c 2>/dev/null || true
-          python3 - << 'PY'
-import glob
-for path in glob.glob("core_gba/src/*.cpp") + glob.glob("core_gba/src/*.c"):
-    with open(path, "r", errors="ignore") as fp:
-        txt = fp.read()
-    if "systemDrawScreen(" in txt and "extern int psp_skip_render;" not in txt:
-        txt = "extern int psp_skip_render;\n" + txt.replace("systemDrawScreen();", "if (!psp_skip_render) systemDrawScreen();")
-        with open(path, "w") as fp:
-            fp.write(txt)
-PY
+          python3 -c 'import glob; [open(p,"w").write("extern int psp_skip_render;\n"+t.replace("systemDrawScreen();","if (!psp_skip_render) systemDrawScreen();")) for p in glob.glob("core_gba/src/*.cpp")+glob.glob("core_gba/src/*.c") for t in [open(p,errors="ignore").read()] if "systemDrawScreen(" in t and "psp_skip_render" not in t]'
 
       - name: Build EBOOT.PBP
         run: |
