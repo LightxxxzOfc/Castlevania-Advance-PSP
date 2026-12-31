@@ -64,6 +64,7 @@ extern uint8_t* gamepak_rom;
 extern u32 gamepak_size;
 
 static int current_widescreen = 0;
+static int current_game = 0;
 static uint16_t __attribute__((aligned(64))) frame_conv[256 * GBA_HEIGHT];
 static uint16_t keys_now = 0;
 static int skip_output = 0;
@@ -174,6 +175,7 @@ static bool on_environment(unsigned cmd, void* data) {
             struct { const char* key; const char* value; } *v = data;
             if (v->key && !strcmp(v->key, "tempgba_frameskip_type")) { v->value = "auto"; return true; }
             if (v->key && !strcmp(v->key, "tempgba_frameskip_value")) { v->value = "1"; return true; }
+            if (v->key && !strcmp(v->key, "tempgba_dynarec") && current_game == 1) { v->value = "disabled"; return true; }
             return false;
         }
         case 16: *(bool*)data = false; return true;
@@ -201,6 +203,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     scePowerSetClockFrequency(333, 333, 166);
     hal_video_free_title();
     current_widescreen = *widescreen_flag;
+    current_game = (int)game;
     core_error[0] = 0;
 
     if (getcwd(app_base_dir, sizeof(app_base_dir))) {
@@ -237,7 +240,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     rs_step = (uint32_t)(rate * 65536.0 / (double)PSP_AUDIO_FREQ);
     rs_phase = 0; out_count = 0; rs_prev_l = rs_prev_r = 0;
 
-    if (game != 0) {
+    if (game == 2) {
         skip_output = 1;
         for (int bf = 0; bf < 600; bf++) {
             keys_now = (bf > 60 && (bf % 20) < 5) ? ((bf % 40 < 20) ? GBA_KEY_START : GBA_KEY_A) : 0;
