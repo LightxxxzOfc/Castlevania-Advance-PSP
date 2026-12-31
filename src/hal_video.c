@@ -510,16 +510,14 @@ void hal_video_render_pause_prompt(int selected_yes) {
 
 void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     last_ws = widescreen;
-    for (int y = 0; y < GBA_HEIGHT; y++) {
-        memcpy(&tex_buffer[y * 256], &gba_framebuffer[y * GBA_WIDTH], GBA_WIDTH * sizeof(uint16_t));
-    }
+    memcpy(tex_buffer, gba_framebuffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
     sceKernelDcacheWritebackRange(tex_buffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
     sceGuStart(GU_DIRECT, gu_list);
     sceGuClearColor(0xFF000000);
     sceGuClear(GU_COLOR_BUFFER_BIT);
     sceGuDisable(GU_ALPHA_TEST);
     sceGuDisable(GU_BLEND);
-    sceGuTexMode(GU_PSM_5551, 0, 0, 0);
+    sceGuTexMode(GU_PSM_5650, 0, 0, 0);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     sceGuTexImage(0, 256, 256, 256, tex_buffer);
     sceGuTexFlush();

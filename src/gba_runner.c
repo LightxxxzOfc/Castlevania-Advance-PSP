@@ -62,25 +62,10 @@ static void core_log(int level, const char* fmt, ...) {
     core_error[strcspn(core_error, "\r\n")] = 0;
 }
 
-static int skip_toggle = 0;
-
 static void on_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
+    (void)width; (void)height; (void)pitch;
     if (!data) return;
-    if ((++skip_toggle & 1) != 0) return;
-
-    const uint16_t* src = (const uint16_t*)data;
-    int stride = (int)(pitch / 2);
-    for (unsigned y = 0; y < GBA_HEIGHT && y < height; y++) {
-        const uint16_t* row = src + (y * stride);
-        uint16_t* dst = &frame_conv[y * GBA_WIDTH];
-        const uint32_t* s32 = (const uint32_t*)row;
-        uint32_t* d32 = (uint32_t*)dst;
-        for (unsigned x = 0; x < GBA_WIDTH / 2; x++) {
-            uint32_t v = s32[x];
-            d32[x] = 0x80008000u | ((v << 10) & 0x7C007C00u) | ((v >> 1) & 0x03E003E0u) | ((v >> 11) & 0x001F001Fu);
-        }
-    }
-    hal_video_render_frame(frame_conv, current_widescreen);
+    hal_video_render_frame((const uint16_t*)data, current_widescreen);
 }
 
 static int16_t out_block[AUDIO_BUFFER_SAMPLES * 2];
