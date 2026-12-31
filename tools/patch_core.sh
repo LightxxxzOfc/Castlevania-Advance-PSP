@@ -17,7 +17,7 @@ awk '
 /if \(load_bios\(filename_bios\) < 0\)/ {
   print "   if (load_bios(filename_bios) < 0) {"
   print "     extern u8 open_gba_bios_rom[1024 * 16];"
-  print "     memcpy(bios, open_gba_bios_rom, 1024 * 16);"
+  print "     memcpy(&bios, open_gba_bios_rom, 1024 * 16);"
   print "     bios_read_protect = 0xe129f000;"
   print "   }"
   skip=4
