@@ -1,3 +1,5 @@
+#include <stdlib.h>
+#include <malloc.h>
 #include "hal_video.h"
 #include "rom_loader.h"
 #include "assets/backgrounds.h"
