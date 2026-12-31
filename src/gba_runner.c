@@ -44,6 +44,7 @@ extern void retro_set_input_poll(void (*cb)(void));
 extern void retro_set_input_state(int16_t (*cb)(unsigned, unsigned, unsigned, unsigned));
 extern void retro_set_environment(bool (*cb)(unsigned, void*));
 extern char gba_rom_found_path[];
+extern int systemRedShift, systemGreenShift, systemBlueShift;
 
 #define RETRO_MEMORY_SAVE_RAM   0
 #define RETRO_MEMORY_SYSTEM_RAM 2
@@ -172,6 +173,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     volatile int ok = 0;
     if (setjmp(guard_jmp) == 0) {
         guard_loading = 1;
+        systemRedShift = 0; systemGreenShift = 6; systemBlueShift = 11;
         retro_init();
         ok = retro_load_game(&info);
     }
