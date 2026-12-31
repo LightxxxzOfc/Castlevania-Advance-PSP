@@ -214,31 +214,38 @@ void hal_video_render_fan_disclaimer(float alpha) {
     sceGuSwapBuffers();
 }
 
-static uint16_t __attribute__((aligned(64))) title_frame_buf[512 * 272];
-static SceUID title_anim_fd = -1;
-static int title_loaded_idx = -1;
+static uint16_t* title_ram_pool = NULL;
+static int title_ram_tried = 0;
 
-static void load_title_frame(int idx) {
-    if (idx == title_loaded_idx) return;
-    if (title_anim_fd < 0) {
+static const uint16_t* get_title_frame_ptr(int idx) {
+    if (!title_ram_pool && !title_ram_tried) {
+        title_ram_tried = 1;
         const char* paths[4] = {
             "audio/title_anim.bin",
             "ms0:/PSP/GAME/CastlevaniaAdv/audio/title_anim.bin",
             "ef0:/PSP/GAME/CastlevaniaAdv/audio/title_anim.bin",
             "/sdcard/Download/CastlevaniaAdv/audio/title_anim.bin"
         };
+        SceUID fd = -1;
         for (int i = 0; i < 4; i++) {
-            title_anim_fd = sceIoOpen(paths[i], PSP_O_RDONLY, 0777);
-            if (title_anim_fd >= 0) break;
+            fd = sceIoOpen(paths[i], PSP_O_RDONLY, 0777);
+            if (fd >= 0) break;
+        }
+        if (fd >= 0) {
+            SceOff sz = sceIoLseek(fd, 0, PSP_SEEK_END);
+            sceIoLseek(fd, 0, PSP_SEEK_SET);
+            if (sz > 0) {
+                title_ram_pool = (uint16_t*)memalign(64, (size_t)sz);
+                if (title_ram_pool) {
+                    sceIoRead(fd, title_ram_pool, (SceSize)sz);
+                    sceKernelDcacheWritebackRange(title_ram_pool, (size_t)sz);
+                }
+            }
+            sceIoClose(fd);
         }
     }
-    if (title_anim_fd >= 0) {
-        SceOff off = (SceOff)idx * (512 * 272 * 2);
-        sceIoLseek(title_anim_fd, off, PSP_SEEK_SET);
-        sceIoRead(title_anim_fd, title_frame_buf, 512 * 272 * 2);
-        sceKernelDcacheWritebackRange(tex_buffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
-        title_loaded_idx = idx;
-    }
+    if (title_ram_pool) return title_ram_pool + ((size_t)idx * 512 * 272);
+    return card_aos_tex;
 }
 
 void hal_video_render_title(int timer) {
