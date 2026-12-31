@@ -239,8 +239,8 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
 
     if (game != 0) {
         skip_output = 1;
-        for (int bf = 0; bf < 300; bf++) {
-            keys_now = (bf > 30 && (bf % 16) < 4) ? (GBA_KEY_START | GBA_KEY_A) : 0;
+        for (int bf = 0; bf < 600; bf++) {
+            keys_now = (bf > 60 && (bf % 20) < 5) ? ((bf % 40 < 20) ? GBA_KEY_START : GBA_KEY_A) : 0;
             retro_run();
         }
         keys_now = 0;
