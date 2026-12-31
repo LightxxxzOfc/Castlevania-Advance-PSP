@@ -40,7 +40,7 @@ if [ -f "$C/Makefile.libretro" ]; then
 fi
 
 # Injeta flags de compatibilidade com GCC 14 no Makefile do core
-sed -i 's/CFLAGS *+=/CFLAGS += -D_GNU_SOURCE -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion /g' "$C/$MK"
+sed -i 's/CFLAGS *+=/CFLAGS += -fcommon -D_GNU_SOURCE -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion /g' "$C/$MK"
 
 make -C "$C" -f "$MK" platform=psp1 clean || true
 make -C "$C" -f "$MK" platform=psp1 -j$(nproc) STATIC_LINKING=1
