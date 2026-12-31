@@ -4,13 +4,13 @@
 ![Version](https://shields.io)
 ![License](https://shields.io)
 
-Uma coletânea nativa feita em **C (PSPSDK)** que reúne a trilogia clássica de **Game Boy Advance** no **PlayStation Portable**, com interface estilo coletânea oficial, sistema de conquistas em tempo real e HUD dinâmico integrado à memória dos jogos.
+Uma coletânea nativa de código aberto feita em **C (PSPSDK)** que reúne a trilogia clássica de **Game Boy Advance** no **PlayStation Portable**, com interface estilo coletânea oficial, sistema de conquistas em tempo real e HUD dinâmico integrado à memória dos jogos.
 
 ---
 
-## ⚠️ AVISO IMPORTANTE — PROJETO GRATUITO (NÃO COMPRE!)
+## ⚠️ AVISO IMPORTANTE — PROJETO GRATUITO & OPEN SOURCE (NÃO COMPRE!)
 
-> **Este projeto foi desenvolvido 100% de fã para fã, totalmente sem fins lucrativos.**  
+> **Este projeto foi desenvolvido 100% de fã para fã, totalmente gratuito e de código aberto.**  
 > Se você vir qualquer pessoa, loja, perfil ou grupo **vendendo** este port ou cobrando pelo acesso a ele, **DENUNCIE IMEDIATAMENTE!** Este software é gratuito e jamais deve ser comercializado.
 
 ---
@@ -61,9 +61,7 @@ Uma coletânea nativa feita em **C (PSPSDK)** que reúne a trilogia clássica de
 
 ## 📦 Como Instalar (PSP Real e PPSSPP)
 
-> **Nota sobre Arquivos Proprietários:** Por questões legais, **nenhuma ROM comercial ou BIOS original acompanha este repositório**. Você deve utilizar seus próprios backups legais.
-
-1. Baixe a release mais recente e copie a pasta **`CastlevaniaAdv`** para dentro de:
+1. Baixe o pacote **`Castlevania_Advance_Collection_PSP_v1.0.0.zip`** na aba **Releases** ao lado e extraia a pasta **`CastlevaniaAdv`** para dentro de:
    ```text
    ms0:/PSP/GAME/CastlevaniaAdv/
    ```
@@ -73,8 +71,7 @@ Uma coletânea nativa feita em **C (PSPSDK)** que reúne a trilogia clássica de
    PSP/GAME/CastlevaniaAdv/roms/gba_bios.bin
    ```
    *(A BIOS original é necessária para evitar tela branca após intros de traduções/patches).*
-3. Coloque as suas 3 ROMs (`.gba`) dentro da mesma pasta **`PSP/GAME/CastlevaniaAdv/roms/`**.
-4. Abra o jogo normalmente pelo menu **Jogo > Memory Stick** no seu PSP (CFW 6.60 / 6.61 PRO, ARK-4, LME ou ME) ou no **PPSSPP**.
+3. Abra o jogo normalmente pelo menu **Jogo > Memory Stick** no seu PSP (CFW 6.60 / 6.61 PRO, ARK-4, LME ou ME) ou no **PPSSPP**.
 
 ---
 

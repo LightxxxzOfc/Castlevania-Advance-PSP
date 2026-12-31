@@ -8,3 +8,7 @@ core_gba/
 *.SFO
 EBOOT.PBP
 release/
+roms_psp/*
+!roms_psp/.gitkeep
+CONTEXTO.md
+*.zip
