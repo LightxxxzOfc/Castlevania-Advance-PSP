@@ -1,8 +1,7 @@
 # 🦇 Castlevania Advance Collection — PSP Edition (v1.0.0)
 
-![Platform](https://shields.io)
-![Version](https://shields.io)
-![License](https://shields.io)
+**Plataforma:** `PSP 1000 | 2000 | 3000 | Go | PPSSPP` • **Versão:** `1.0.0` • **Distribuição:** `100% Gratuita (Fã para Fã)`
+
 
 Uma coletânea nativa de código aberto feita em **C (PSPSDK)** que reúne a trilogia clássica de **Game Boy Advance** no **PlayStation Portable**, com interface estilo coletânea oficial, sistema de conquistas em tempo real e HUD dinâmico integrado à memória dos jogos.
 
