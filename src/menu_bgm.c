@@ -94,6 +94,7 @@ static int reader_thread(SceSize args, void* argp) {
         pos += got;
         if (pos >= length || got < want) { pos = 0; sceIoLseek(fd, offset, PSP_SEEK_SET); }
         ring_head++;
+        }
     }
     if (fd >= 0) sceIoClose(fd);
     return 0;

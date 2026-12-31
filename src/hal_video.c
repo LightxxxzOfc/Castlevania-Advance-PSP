@@ -244,8 +244,16 @@ static const uint16_t* get_title_frame_ptr(int idx) {
             sceIoClose(fd);
         }
     }
-    if (title_ram_pool) return title_ram_pool + ((size_t)idx * 512 * 272);
+    if (title_ram_pool) return title_ram_pool + ((size_t)idx * 256 * 144);
     return card_aos_tex;
+}
+
+void hal_video_free_title(void) {
+    if (title_ram_pool) {
+        free(title_ram_pool);
+        title_ram_pool = NULL;
+    }
+    title_ram_tried = 0;
 }
 
 void hal_video_render_title(int timer) {
@@ -268,11 +276,11 @@ void hal_video_render_title(int timer) {
     sceGuTexMode(GU_PSM_5551, 0, 0, 0);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-    sceGuTexImage(0, 512, 512, 512, get_title_frame_ptr(frame_idx));
+    sceGuTexImage(0, 256, 256, 256, get_title_frame_ptr(frame_idx));
 
     TexVertex* tv = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
     tv[0].u = 0;   tv[0].v = 0;   tv[0].x = 0;   tv[0].y = 0;   tv[0].z = 0;
-    tv[1].u = 480; tv[1].v = 272; tv[1].x = 480; tv[1].y = 272; tv[1].z = 0;
+    tv[1].u = 256; tv[1].v = 144; tv[1].x = 480; tv[1].y = 272; tv[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, tv);
 
     if (timer < 18) {

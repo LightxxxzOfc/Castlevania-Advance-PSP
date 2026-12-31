@@ -168,6 +168,7 @@ static void save_sram(GameIndex game) {
 }
 
 int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_running, char* msg, size_t msg_len) {
+    hal_video_free_title();
     current_widescreen = *widescreen_flag;
     core_error[0] = 0;
     alloc_failed = 0;
