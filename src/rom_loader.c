@@ -18,16 +18,17 @@ static const char* exact_titles[GAME_COUNT] = {
 static const char* rom_names[GAME_COUNT] = { "cotm.gba", "hod.gba", "aos.gba" };
 static const char* save_rel_paths[GAME_COUNT] = { "saves/cotm.sav", "saves/hod.sav", "saves/aos.sav" };
 
-static uint8_t* rom_pool = NULL;
-
 int rom_loader_init(void) {
     sceIoMkdir("saves", 0777);
-    rom_pool = (uint8_t*)memalign(64, MAX_GBA_ROM_SIZE);
     return 0;
 }
 
 void rom_loader_shutdown(void) {
-    gba_rom_buffer = NULL;
+    if (gba_rom_buffer) {
+        void* p = gba_rom_buffer;
+        gba_rom_buffer = NULL;
+        free(p);
+    }
     gba_rom_loaded_size = 0;
 }
 
@@ -49,6 +50,8 @@ const char* rom_loader_get_save_path(GameIndex game) {
 
 int rom_loader_load(GameIndex game, char* status_msg, size_t msg_len) {
     if (game < 0 || game >= GAME_COUNT) return -1;
+
+    rom_loader_shutdown();
 
     char cwd[160];
     if (!getcwd(cwd, sizeof(cwd))) cwd[0] = 0;
@@ -72,20 +75,20 @@ int rom_loader_load(GameIndex game, char* status_msg, size_t msg_len) {
         return -2;
     }
 
-    if (!rom_pool) rom_pool = (uint8_t*)memalign(64, MAX_GBA_ROM_SIZE);
-    gba_rom_buffer = rom_pool;
+    size_t alloc_sz = (size <= 8 * 1024 * 1024) ? (8 * 1024 * 1024) : MAX_GBA_ROM_SIZE;
+    gba_rom_buffer = (uint8_t*)memalign(64, alloc_sz);
     if (!gba_rom_buffer) {
         sceIoClose(fd);
         snprintf(status_msg, msg_len, "Sem RAM p/ ROM: livre %uKB", rom_loader_free_kb());
         return -4;
     }
 
-    memset(gba_rom_buffer, 0, MAX_GBA_ROM_SIZE);
+    memset(gba_rom_buffer, 0, alloc_sz);
     int bytes_read = sceIoRead(fd, gba_rom_buffer, (SceSize)size);
     sceIoClose(fd);
 
     if (bytes_read != (int)size || gba_rom_buffer[0xB2] != 0x96) {
-        gba_rom_buffer = NULL;
+        rom_loader_shutdown();
         snprintf(status_msg, msg_len, "Erro: arquivo GBA invalido (%s)", rom_names[game]);
         return -3;
     }
