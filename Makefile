@@ -8,7 +8,7 @@ CORE_OBJS   := $(CORE_C_SRCS:.c=.o) $(CORE_S_SRCS:.S=.o)
 OBJS = src/main.o src/hal_video.o src/hal_audio.o src/hal_input.o src/rom_loader.o src/menu_bgm.o src/gba_runner.o src/rom_guard.o src/psp_sys_save.o src/trophies.o $(CORE_OBJS)
 
 INCDIR = src core_gba core_gba/libretro core_gba/mips core_gba/libretro-common/include
-CFLAGS = -O3 -march=allegrex -mtune=allegrex -mfp32 -mgp32 -DNDEBUG -G0 -Wall -fomit-frame-pointer -ffast-math -fsingle-precision-constant -fno-math-errno -fno-strict-aliasing -D_PSP_FW_VERSION=660 -D__LIBRETRO__ -DHAVE_DYNAREC -Dmips -DPSP -DHAVE_STDINT_H -DHAVE_INTTYPES_H -DNO_ZLIB -DNO_FILE_SYSTEM
+CFLAGS = -O3 -march=allegrex -mtune=allegrex -mfp32 -mgp32 -DNDEBUG -G0 -Wall -fomit-frame-pointer -ffast-math -fsingle-precision-constant -fno-math-errno -fno-strict-aliasing -D_PSP_FW_VERSION=660 -D__LIBRETRO__ -DHAVE_DYNAREC -Dmips -DPSP -DINLINE=inline -std=gnu99 -Wno-implicit-function-declaration -Wno-int-conversion -DHAVE_STDINT_H -DHAVE_INTTYPES_H -DNO_ZLIB -DNO_FILE_SYSTEM
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
 ASFLAGS = $(CFLAGS)
 
