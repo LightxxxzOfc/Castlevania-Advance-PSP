@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <unistd.h>
 #include <malloc.h>
 
 typedef struct {
@@ -177,7 +178,18 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     retro_set_input_poll(on_input_poll);
     retro_set_input_state(on_input_state);
 
-    RetroGameInfo info = { gba_rom_found_path, gba_rom_buffer, gba_rom_loaded_size, NULL };
+    char rom_dir[256];
+    const char* rom_base = gba_rom_found_path;
+    const char* slash = strrchr(gba_rom_found_path, '/');
+    if (slash) {
+        size_t dlen = (size_t)(slash - gba_rom_found_path);
+        if (dlen >= sizeof(rom_dir)) dlen = sizeof(rom_dir) - 1;
+        memcpy(rom_dir, gba_rom_found_path, dlen);
+        rom_dir[dlen] = 0;
+        chdir(rom_dir);
+        rom_base = slash + 1;
+    }
+    RetroGameInfo info = { rom_base, gba_rom_buffer, gba_rom_loaded_size, NULL };
 
     /* O gpSP aloca blocos de 1 MB ate malloc falhar; guarda uma folga para o resto. */
     void* reserve = malloc(2 * 1024 * 1024);
