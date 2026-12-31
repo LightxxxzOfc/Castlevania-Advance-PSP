@@ -18,10 +18,23 @@ static const char* exact_titles[GAME_COUNT] = {
 static const char* rom_names[GAME_COUNT] = { "cotm.gba", "hod.gba", "aos.gba" };
 static const char* save_rel_paths[GAME_COUNT] = { "saves/cotm.sav", "saves/hod.sav", "saves/aos.sav" };
 
-int rom_loader_init(void) { sceIoMkdir("saves", 0777); return 0; }
+static uint8_t* rom_pool = NULL;
+
+int rom_loader_init(void) {
+    sceIoMkdir("saves", 0777);
+    rom_pool = (uint8_t*)memalign(64, MAX_GBA_ROM_SIZE);
+    return 0;
+}
 void rom_loader_shutdown(void) {
-    if (gba_rom_buffer) { void* p = gba_rom_buffer; gba_rom_buffer = NULL; free(p); }
+    gba_rom_buffer = NULL;
     gba_rom_loaded_size = 0;
+}
+unsigned rom_loader_free_kb(void) {
+    void* b[128]; int n = 0;
+    while (n < 128 && (b[n] = malloc(256 * 1024)) != NULL) n++;
+    unsigned kb = (unsigned)n * 256;
+    while (n > 0) free(b[--n]);
+    return kb;
 }
 
 const char* rom_loader_get_title(GameIndex game) {
@@ -56,11 +69,11 @@ int rom_loader_load(GameIndex game, char* status_msg, size_t msg_len) {
         return -2;
     }
 
-    if (gba_rom_buffer) { void* p = gba_rom_buffer; gba_rom_buffer = NULL; free(p); }
-    gba_rom_buffer = (uint8_t*)memalign(64, MAX_GBA_ROM_SIZE);
+    if (!rom_pool) rom_pool = (uint8_t*)memalign(64, MAX_GBA_ROM_SIZE);
+    gba_rom_buffer = rom_pool;
     if (!gba_rom_buffer) {
         sceIoClose(fd);
-        snprintf(status_msg, msg_len, "Erro: sem RAM livre (%d KB)", (int)(size / 1024));
+        snprintf(status_msg, msg_len, "Sem RAM p/ ROM: livre %uKB", rom_loader_free_kb());
         return -4;
     }
 
@@ -69,12 +82,27 @@ int rom_loader_load(GameIndex game, char* status_msg, size_t msg_len) {
     sceIoClose(fd);
 
     if (bytes_read != (int)size || gba_rom_buffer[0xB2] != 0x96) {
-        void* p = gba_rom_buffer; gba_rom_buffer = NULL; free(p);
+        gba_rom_buffer = NULL;
         snprintf(status_msg, msg_len, "Erro: arquivo GBA invalido (%s)", rom_names[game]);
         return -3;
     }
 
     gba_rom_loaded_size = (size_t)bytes_read;
+    if (game == GAME_COTM && gba_rom_loaded_size >= 0x100000) {
+        for (size_t off = 0xC0000; off + 28 <= gba_rom_loaded_size && off < 0x120000; off += 4) {
+            uint16_t item1 = (uint16_t)(gba_rom_buffer[off + 20] | (gba_rom_buffer[off + 21] << 8));
+            uint16_t rate1 = (uint16_t)(gba_rom_buffer[off + 22] | (gba_rom_buffer[off + 23] << 8));
+            uint16_t item2 = (uint16_t)(gba_rom_buffer[off + 24] | (gba_rom_buffer[off + 25] << 8));
+            uint16_t rate2 = (uint16_t)(gba_rom_buffer[off + 26] | (gba_rom_buffer[off + 27] << 8));
+            if (item1 >= 0x37 && item1 <= 0x4A && (rate1 == 1 || rate1 == 2)) {
+                gba_rom_buffer[off + 22] = 250; gba_rom_buffer[off + 23] = 0;
+            }
+            if (item2 >= 0x37 && item2 <= 0x4A && (rate2 == 1 || rate2 == 2)) {
+                gba_rom_buffer[off + 26] = 250; gba_rom_buffer[off + 27] = 0;
+            }
+        }
+    }
+
     snprintf(status_msg, msg_len, "Carregando %s...", rom_names[game]);
     return 0;
 }

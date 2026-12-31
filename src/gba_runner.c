@@ -3,6 +3,7 @@
 #include "hal_audio.h"
 #include "hal_input.h"
 #include "rom_guard.h"
+#include "trophies.h"
 #include <pspkernel.h>
 #include <pspdisplay.h>
 #include <stdbool.h>
@@ -44,13 +45,13 @@ extern void retro_set_input_state(int16_t (*cb)(unsigned, unsigned, unsigned, un
 extern void retro_set_environment(bool (*cb)(unsigned, void*));
 extern char gba_rom_found_path[];
 
-#define RETRO_MEMORY_SAVE_RAM 0
+#define RETRO_MEMORY_SAVE_RAM   0
+#define RETRO_MEMORY_SYSTEM_RAM 2
 
 static int current_widescreen = 0;
 static uint16_t frame_conv[GBA_WIDTH * GBA_HEIGHT];
 static uint16_t keys_now = 0;
 static char core_error[64];
-
 
 static void core_log(int level, const char* fmt, ...) {
     if (level < 3) return;
@@ -66,7 +67,7 @@ static int skip_toggle = 0;
 static void on_video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
     if (!data) return;
     if ((++skip_toggle & 1) != 0) return;
-    
+
     const uint16_t* src = (const uint16_t*)data;
     int stride = (int)(pitch / 2);
     for (unsigned y = 0; y < GBA_HEIGHT && y < height; y++) {
@@ -167,8 +168,6 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     current_widescreen = *widescreen_flag;
     core_error[0] = 0;
 
-    (void)0;
-
     retro_set_environment(on_environment);
     retro_set_video_refresh(on_video_refresh);
     retro_set_audio_sample(on_audio_sample);
@@ -190,7 +189,8 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
 
     if (!ok) {
         if (guard_failed)
-            snprintf(msg, msg_len, "Erro: sem RAM, core pediu %uKB", (unsigned)(guard_failed / 1024));
+            snprintf(msg, msg_len, "Sem RAM: pediu %uKB, livre %uKB",
+                     (unsigned)(guard_failed / 1024), (unsigned)(rom_loader_free_kb()));
         else if (core_error[0])
             snprintf(msg, msg_len, "Core: %.43s", core_error);
         else
@@ -209,8 +209,12 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
 
     hal_audio_init();
     load_sram(game);
+    trophies_session_start((int)game,
+                           (const uint8_t*)retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM),
+                           retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM),
+                           gba_rom_buffer, gba_rom_loaded_size);
+    hal_video_reset_overlays();
 
-    int save_counter = 0;
     uint16_t last_keys = 0xFFFF;
     keys_now = 0;
 
@@ -220,6 +224,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     while (*app_running) {
         if (!paused) {
             retro_run();
+            trophies_frame();
             uint16_t just = keys_now & ~last_keys;
             last_keys = keys_now;
 
@@ -229,7 +234,6 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
                 pause_yes = 1;
                 continue;
             }
-            (void)save_counter;
         } else {
             uint16_t k = hal_input_poll();
             uint16_t just = k & ~last_keys;

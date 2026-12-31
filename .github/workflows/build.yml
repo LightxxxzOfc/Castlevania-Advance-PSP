@@ -40,6 +40,7 @@ jobs:
           mkdir -p release/PSP/GAME/CastlevaniaAdv/audio
           mkdir -p release/PSP/GAME/CastlevaniaAdv/saves
           cp EBOOT.PBP release/PSP/GAME/CastlevaniaAdv/
+          grep -a -q MEMSIZE EBOOT.PBP
           psp-nm -n -C CastlevaniaAdv.elf > release/simbolos.txt
           grep -n -A8 -E "CPUSetupBuffers|CPULoadRomData" core_gba/src/gba.c* | head -120 || true
           cp audio_psp/theme_awake.wav release/PSP/GAME/CastlevaniaAdv/audio/ 2>/dev/null || true

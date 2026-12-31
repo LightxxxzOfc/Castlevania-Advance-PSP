@@ -17,5 +17,7 @@ void hal_video_render_title(int timer);
 void hal_video_render_menu(int selected_game, float slide_offset, int widescreen, const char* status_msg);
 void hal_video_draw_gadget(int soul_type, int unlocked, const char* drop_name);
 void hal_video_draw_achievement(const char* title, const char* desc);
+void hal_video_reset_overlays(void);
+void hal_video_render_trophies(int game, int selected);
 
 #endif

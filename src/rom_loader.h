@@ -18,6 +18,7 @@ extern size_t   gba_rom_loaded_size;
 
 int rom_loader_init(void);
 void rom_loader_shutdown(void);
+unsigned rom_loader_free_kb(void);
 int rom_loader_load(GameIndex game, char* status_msg, size_t msg_len);
 const char* rom_loader_get_title(GameIndex game);
 const char* rom_loader_get_save_path(GameIndex game);

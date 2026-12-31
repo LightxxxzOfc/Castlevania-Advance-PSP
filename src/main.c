@@ -11,14 +11,16 @@
 #include "menu_bgm.h"
 #include "gba_runner.h"
 #include "psp_sys_save.h"
+#include "trophies.h"
 
 PSP_MODULE_INFO("CastlevaniaAdv", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
-PSP_HEAP_SIZE_KB(-512);
+PSP_HEAP_SIZE_MAX();
+PSP_HEAP_THRESHOLD_SIZE_KB(1024);
 PSP_MAIN_THREAD_STACK_SIZE_KB(512);
 
 static volatile int running = 1;
-enum { SCREEN_WARNING = 0, SCREEN_DISCLAIMER, SCREEN_TITLE, SCREEN_CAROUSEL };
+enum { SCREEN_WARNING = 0, SCREEN_DISCLAIMER, SCREEN_TITLE, SCREEN_CAROUSEL, SCREEN_TROPHIES };
 
 int exit_callback(int arg1, int arg2, void *common) {
     (void)arg1; (void)arg2; (void)common;
@@ -55,6 +57,8 @@ int main(int argc, char *argv[]) {
     hal_input_init();
     hal_video_init();
     menu_bgm_init();
+    trophies_load();
+    int trophy_sel = 0;
 
     int screen_state = SCREEN_WARNING, state_timer = 0;
     int selected_game = GAME_COTM;
@@ -90,7 +94,24 @@ int main(int argc, char *argv[]) {
                 screen_state = SCREEN_CAROUSEL;
                 menu_bgm_set_game(selected_game);
             }
+        } else if (screen_state == SCREEN_TROPHIES) {
+            int n = trophies_count(selected_game);
+            if (pressed & GBA_KEY_DOWN) { trophy_sel = (trophy_sel + 1) % n; menu_bgm_play_sfx(1); }
+            if (pressed & GBA_KEY_UP)   { trophy_sel = (trophy_sel + n - 1) % n; menu_bgm_play_sfx(1); }
+            if (pressed & (GBA_KEY_A | PSP_EXTRA_QUICK_R)) {
+                menu_bgm_play_sfx(1);
+                screen_state = SCREEN_CAROUSEL;
+                continue;
+            }
+            hal_video_render_trophies(selected_game, trophy_sel);
+            sceDisplayWaitVblankStart();
         } else {
+            if (pressed & PSP_EXTRA_MENU) {
+                menu_bgm_play_sfx(2);
+                trophy_sel = 0; slide_offset = 0.0f;
+                screen_state = SCREEN_TROPHIES;
+                continue;
+            }
             if (pressed & GBA_KEY_RIGHT) {
                 selected_game = (selected_game + 1) % GAME_COUNT;
                 slide_offset = 1.0f; status_msg[0] = '\0';

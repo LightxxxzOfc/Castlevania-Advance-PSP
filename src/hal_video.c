@@ -2,6 +2,8 @@
 #include <malloc.h>
 #include "hal_video.h"
 #include "rom_loader.h"
+#include "trophies.h"
+#include <stdio.h>
 #include "assets/backgrounds.h"
 #include "assets/logos.h"
 #include "assets/title_screen.h"
@@ -16,7 +18,7 @@
 #define PSP_SCR_WIDTH  480
 #define PSP_SCR_HEIGHT 272
 
-static unsigned int __attribute__((aligned(16))) gu_list[262144];
+static unsigned int __attribute__((aligned(16))) gu_list[65536];
 static uint16_t __attribute__((aligned(64))) tex_buffer[256 * 256];
 static uint32_t __attribute__((aligned(64))) clean_logos[3][256 * 128];
 static int logos_cleaned = 0;
@@ -53,26 +55,31 @@ static void gu_draw_grad_rect(int x, int y, int w, int h, unsigned int top_col, 
 
 static void gu_draw_text_scale(int x, int y, const char* str, unsigned int color, int sx, int sy) {
     if (!str) return;
-    sceGuDisable(GU_TEXTURE_2D);
-    int cx = x;
+    int pixels = 0;
     for (int i = 0; str[i] != '\0'; i++) {
         unsigned char c = (unsigned char)str[i];
         if (c < 32 || c > 127) c = '?';
-        const uint8_t* glyph = font8x8_basic[c - 32];
+        for (int row = 0; row < 8; row++)
+            pixels += __builtin_popcount((uint8_t)font8x8_basic[c - 32][row]);
+    }
+    if (!pixels) return;
+    sceGuDisable(GU_TEXTURE_2D);
+    ColorVertex* v = (ColorVertex*)sceGuGetMemory(pixels * 2 * sizeof(ColorVertex));
+    int n = 0, cx = x;
+    for (int i = 0; str[i] != '\0'; i++) {
+        unsigned char c = (unsigned char)str[i];
+        if (c < 32 || c > 127) c = '?';
         for (int row = 0; row < 8; row++) {
-            uint8_t bits = glyph[row];
-            if (!bits) continue;
+            uint8_t bits = (uint8_t)font8x8_basic[c - 32][row];
             for (int col = 0; col < 8; col++) {
-                if (bits & (1 << col)) {
-                    ColorVertex* v = (ColorVertex*)sceGuGetMemory(2 * sizeof(ColorVertex));
-                    v[0].color = color; v[0].x = cx + col * sx;       v[0].y = y + row * sy;       v[0].z = 0;
-                    v[1].color = color; v[1].x = cx + (col + 1) * sx; v[1].y = y + (row + 1) * sy; v[1].z = 0;
-                    sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
-                }
+                if (!(bits & (1 << col))) continue;
+                v[n].color = color; v[n].x = cx + col * sx;       v[n].y = y + row * sy;       v[n].z = 0; n++;
+                v[n].color = color; v[n].x = cx + (col + 1) * sx; v[n].y = y + (row + 1) * sy; v[n].z = 0; n++;
             }
         }
         cx += 8 * sx;
     }
+    sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, n, 0, v);
     sceGuEnable(GU_TEXTURE_2D);
 }
 
@@ -243,14 +250,11 @@ void hal_video_render_fan_disclaimer(float alpha) {
 #include "title_stream.inc"
 
 void hal_video_render_title(int timer) {
+    get_title_frame_ptr(title_cur < 0 ? 0 : title_cur);
     int max_f = (title_ram_frames > 0) ? title_ram_frames : TITLE_FRAME_COUNT;
-    int anim_end = (max_f > 2) ? ((max_f - 2) * 10 / 3) : 0;
-    int frame_idx = (max_f > 0) ? (max_f - 1) : 0;
-    if (timer < anim_end) {
-        frame_idx = (timer * 3) / 10;
-    } else if (max_f >= 2) {
-        frame_idx = (((timer - anim_end) / 20) % 2 == 0) ? (max_f - 1) : (max_f - 2);
-    }
+    int hold = (max_f > 22) ? (max_f - 20) : (max_f - 1);
+    int frame_idx = (timer * 3) / 10;
+    if (frame_idx > hold) frame_idx = hold;
 
     const uint16_t* frame_ptr = get_title_frame_ptr(frame_idx);
 
@@ -353,9 +357,10 @@ void hal_video_render_menu(int selected_game, float slide_offset, int widescreen
 
     sceGuEnable(GU_BLEND);
     gu_draw_rect(0, 252, 480, 20, 0xBB08060C);
-    gu_draw_text(18,  258, widescreen ? "[SELECT] Tela: Full" : "[SELECT] Tela: 4:3", 0xFFCCCCCC);
-    gu_draw_text(204, 258, "[X] Jogar", 0xFFFFFFFF);
-    gu_draw_text(320, 258, "[O] Tela Inicial", 0xFFCCCCCC);
+    gu_draw_text(6,   258, widescreen ? "[SELECT] Full" : "[SELECT] 4:3", 0xFFCCCCCC);
+    gu_draw_text(118, 258, "[X] Jogar", 0xFFFFFFFF);
+    gu_draw_text(200, 258, "[TRIANGULO] Trofeus", 0xFF00D7FF);
+    gu_draw_text(362, 258, "[O] Inicio", 0xFFCCCCCC);
 
     if (status_msg && status_msg[0] != 0) {
         gu_draw_rect(40, 226, 400, 18, 0xDD0A0A14);
@@ -368,30 +373,104 @@ void hal_video_render_menu(int selected_game, float slide_offset, int widescreen
     sceGuSwapBuffers();
 }
 
+static char gad_text[24], ach_title[32], ach_desc[40];
+static int gad_type;
+static unsigned long long gad_t0, ach_t0;
+
+static unsigned long long now_us(void) { return (unsigned long long)sceKernelGetSystemTimeWide(); }
+
+void hal_video_reset_overlays(void) { gad_t0 = 0; ach_t0 = 0; }
+
 void hal_video_draw_gadget(int soul_type, int unlocked, const char* drop_name) {
-    sceGuStart(GU_DIRECT, gu_list);
-    sceGuEnable(GU_BLEND);
-    gu_draw_rect(6, 6, 172, 26, 0xCC10101C);
-    gu_draw_rect(6, 6, 172, 2, 0xFFCC3399);
-    unsigned int orb_col = (soul_type == 1) ? 0xFFEE6622 : ((soul_type == 2) ? 0xFF22CCEE : ((soul_type == 3) ? 0xFFDD44CC : 0xFF3333EE));
-    gu_draw_rect(12, 13, 12, 12, 0xFFFFFFFF);
-    gu_draw_rect(14, 15, 8, 8, orb_col);
-    gu_draw_text(30, 15, unlocked ? drop_name : "???", unlocked ? 0xFFFFFFFF : 0xFFAAAAAA);
-    sceGuDisable(GU_BLEND);
-    sceGuFinish();
-    sceGuSync(0, 0);
+    gad_type = soul_type;
+    snprintf(gad_text, sizeof(gad_text), "%s", unlocked ? drop_name : "???");
+    gad_t0 = now_us();
 }
 
 void hal_video_draw_achievement(const char* title, const char* desc) {
-    sceGuStart(GU_DIRECT, gu_list);
+    snprintf(ach_title, sizeof(ach_title), "%s", title);
+    snprintf(ach_desc, sizeof(ach_desc), "%s", desc);
+    ach_t0 = now_us();
+}
+
+static void gu_draw_cup(int x, int y, unsigned int col) {
+    gu_draw_rect(x + 3, y,      12, 9, col);
+    gu_draw_rect(x,     y + 1,   3, 5, col);
+    gu_draw_rect(x + 15, y + 1,  3, 5, col);
+    gu_draw_rect(x + 7, y + 9,   4, 5, col);
+    gu_draw_rect(x + 4, y + 14, 10, 3, col);
+}
+
+static void draw_overlays(void) {
+    unsigned long long t = now_us();
+    int show_gad = gad_t0 && t - gad_t0 < 2500000ULL;
+    int show_ach = ach_t0 && t - ach_t0 < 4000000ULL;
+    if (!show_gad && !show_ach) return;
     sceGuEnable(GU_BLEND);
-    gu_draw_rect(250, 8, 222, 34, 0xE0141022);
-    gu_draw_rect(250, 8, 222, 2, 0xFF00D7FF);
-    gu_draw_text(258, 13, title, 0xFF00D7FF);
-    gu_draw_text(258, 26, desc, 0xFFFFFFFF);
+    if (show_gad) {
+        unsigned int orb = (gad_type == 1) ? 0xFFEE6622 : ((gad_type == 2) ? 0xFF22CCEE :
+                           ((gad_type == 3) ? 0xFFDD44CC : 0xFF3333EE));
+        gu_draw_rect(6, 240, 172, 26, 0xCC10101C);
+        gu_draw_rect(6, 240, 172, 2, orb);
+        gu_draw_rect(12, 247, 12, 12, 0xFFFFFFFF);
+        gu_draw_rect(14, 249, 8, 8, orb);
+        gu_draw_text(30, 250, gad_text, 0xFFFFFFFF);
+    }
+    if (show_ach) {
+        int ms = (int)((t - ach_t0) / 1000ULL);
+        int off = 0;
+        if (ms < 250) off = (250 - ms) * 290 / 250;
+        else if (ms > 3750) off = (ms - 3750) * 290 / 250;
+        int x = 190 + off;
+        gu_draw_rect(x, 8, 284, 36, 0xE0141022);
+        gu_draw_rect(x, 8, 284, 2, 0xFF00D7FF);
+        gu_draw_cup(x + 5, 17, 0xFF00D7FF);
+        gu_draw_text(x + 27, 15, ach_title, 0xFF00D7FF);
+        gu_draw_text(x + 27, 30, ach_desc, 0xFFFFFFFF);
+    }
     sceGuDisable(GU_BLEND);
+}
+
+void hal_video_render_trophies(int game, int selected) {
+    const int rows = 5;
+    int n = trophies_count(game);
+    int top = selected - rows / 2;
+    if (top > n - rows) top = n - rows;
+    if (top < 0) top = 0;
+
+    sceGuStart(GU_DIRECT, gu_list);
+    sceGuClearColor(0xFF1A0A08);
+    sceGuClear(GU_COLOR_BUFFER_BIT);
+    sceGuDisable(GU_ALPHA_TEST);
+    sceGuDisable(GU_BLEND);
+
+    char line[64];
+    gu_draw_text_centered(8, rom_loader_get_title((GameIndex)game), 0xFF66CCFF, 1, 1);
+    snprintf(line, sizeof(line), "TROFEUS  %d / %d", trophies_unlocked_count(game), n);
+    gu_draw_text_centered(22, line, 0xFFFFFFFF, 1, 1);
+
+    for (int r = 0; r < rows && top + r < n; r++) {
+        int i = top + r, y = 38 + r * 43;
+        const TrophyStamp* st = trophies_stamp(game, i);
+        gu_draw_rect(16, y, 448, 40, i == selected ? 0xFF5A2A48 : 0xFF2A1620);
+        if (i == selected) gu_draw_rect(16, y, 3, 40, 0xFF00D7FF);
+        gu_draw_cup(28, y + 11, st->unlocked ? 0xFF00D7FF : 0xFF555058);
+        if (st->unlocked) {
+            gu_draw_text(56, y + 5, trophies_title(game, i), 0xFF00D7FF);
+            gu_draw_text(56, y + 17, trophies_desc(game, i), 0xFFFFFFFF);
+            snprintf(line, sizeof(line), "%02d/%02d/%04d %02d:%02d:%02d",
+                     st->day, st->month, st->year, st->hour, st->minute, st->second);
+            gu_draw_text(56, y + 29, line, 0xFF99CC99);
+        } else {
+            gu_draw_text(56, y + 9, "???", 0xFF888890);
+            gu_draw_text(56, y + 23, "???", 0xFF666670);
+        }
+    }
+    gu_draw_text_centered(258, "[CIMA/BAIXO] Navegar   [O/X] Voltar", 0xFFCCCCCC, 1, 1);
+
     sceGuFinish();
     sceGuSync(0, 0);
+    sceGuSwapBuffers();
 }
 
 void hal_video_render_pause_prompt(int selected_yes) {
@@ -445,6 +524,7 @@ void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     vertices[0].z = 0; vertices[1].z = 0;
 
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, vertices);
+    draw_overlays();
     sceGuFinish();
     sceGuSync(0, 0);
     sceGuSwapBuffers();
