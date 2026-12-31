@@ -518,16 +518,24 @@ void hal_video_render_pause_prompt(int selected_yes) {
 
 void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     last_ws = widescreen;
-    memcpy(tex_buffer, gba_framebuffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
-    sceKernelDcacheWritebackRange(tex_buffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
+    const void* src_tex = tex_buffer;
+    int psm = GU_PSM_5650;
+    if (gba_framebuffer) {
+        memcpy(tex_buffer, gba_framebuffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
+        sceKernelDcacheWritebackRange(tex_buffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
+    } else {
+        src_tex = (const void*)(0x44000000 + (512 * 272 * 2) * 3);
+        psm = GU_PSM_5551;
+    }
     sceGuStart(GU_DIRECT, gu_list);
     sceGuClearColor(0xFF000000);
     sceGuClear(GU_COLOR_BUFFER_BIT);
     sceGuDisable(GU_ALPHA_TEST);
     sceGuDisable(GU_BLEND);
-    sceGuTexMode(GU_PSM_5650, 0, 0, 0);
+    sceGuTexMode(psm, 0, 0, 0);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
-    sceGuTexImage(0, 256, 256, 256, tex_buffer);
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+    sceGuTexImage(0, 256, 256, 256, src_tex);
     sceGuTexFlush();
 
     TexVertex* vertices = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
