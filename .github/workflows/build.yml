@@ -15,14 +15,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Fetch lightweight GBA core
+      - name: Fetch gpSP MIPS Dynarec core
         uses: actions/checkout@v4
         with:
-          repository: libretro/vba-next
-          ref: 788192f215ad0a1413f1625b40ebba3423fa0ade
+          repository: libretro/gpsp
           path: core_gba
 
-      - name: Patch GBA core
+      - name: Patch gpSP core for PSP
         run: sh tools/patch_core.sh core_gba
 
       - name: Build EBOOT.PBP
@@ -33,8 +32,6 @@ jobs:
           mkdir -p release/PSP/GAME/CastlevaniaAdv/saves
           cp EBOOT.PBP release/PSP/GAME/CastlevaniaAdv/
           grep -a -q MEMSIZE EBOOT.PBP
-          psp-nm -n -C CastlevaniaAdv.elf > release/simbolos.txt
-          grep -n -A8 -E "CPUSetupBuffers|CPULoadRomData" core_gba/src/gba.c* | head -120 || true
           cp audio_psp/theme_awake.wav release/PSP/GAME/CastlevaniaAdv/audio/ 2>/dev/null || true
           cp audio_psp/title_anim.bin release/PSP/GAME/CastlevaniaAdv/audio/ 2>/dev/null || true
           cp roms_psp/*.gba release/PSP/GAME/CastlevaniaAdv/roms/ 2>/dev/null || true
