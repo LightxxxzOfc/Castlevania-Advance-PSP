@@ -10,7 +10,7 @@ OBJS = src/main.o src/hal_video.o src/hal_audio.o src/hal_input.o src/rom_loader
 INCDIR = src core_gba core_gba/libretro core_gba/mips core_gba/libretro-common/include $(shell find core_gba -type d -name include 2>/dev/null)
 CFLAGS = -O3 -march=allegrex -mtune=allegrex -mfp32 -mgp32 -DNDEBUG -G0 -w -fomit-frame-pointer -ffast-math -fsingle-precision-constant -fno-math-errno -fno-strict-aliasing -D_PSP_FW_VERSION=660 -D__LIBRETRO__ -DHAVE_DYNAREC -DMIPS_32R2 -DPSP -DMMAP_JIT_CACHE=0 -DINLINE=inline -std=gnu99 -Wno-implicit-function-declaration -Wno-int-conversion -DHAVE_STDINT_H -DHAVE_INTTYPES_H -DNO_ZLIB
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
-ASFLAGS = $(CFLAGS)
+ASFLAGS = $(CFLAGS) -Wa,-Icore_gba
 
 LIBDIR =
 LIBS = -lpspgu -lpsputility -lpspgum -lpspaudio -lpspctrl -lpsprtc -lpsppower -lpspdebug -lstdc++ -lm
