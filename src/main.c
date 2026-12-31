@@ -115,6 +115,7 @@ int main(int argc, char *argv[]) {
             }
             if (pressed & GBA_KEY_A) {
                 menu_bgm_play_sfx(2);
+                hal_video_free_title();
                 if (rom_loader_load((GameIndex)selected_game, status_msg, sizeof(status_msg)) == 0) {
                     hal_video_render_menu(selected_game, 0.0f, widescreen, status_msg);
                     sceKernelDelayThread(200000);
