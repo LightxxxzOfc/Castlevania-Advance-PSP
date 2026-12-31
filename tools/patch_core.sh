@@ -14,13 +14,18 @@ if [ -f "$C/cpu_threaded.c" ]; then
   sed -i 's|#include "x86/x86_emit.h"|#include "mips/mips_emit.h"|g' "$C/cpu_threaded.c"
 fi
 
+# Corrige labels locais com zero a esquerda (01f, 01b, 01:) rejeitados pelo binutils moderno
+find "$C" -type f -name "*.S" -exec sed -i -E \
+  -e 's/\b0([1-9])([fb])\b/\1\2/g' \
+  -e 's/^([[:space:]]*)0([1-9]):/\1\2:/g' {} + 2>/dev/null || true
+
 # Reduz caches estáticos gigantes para caber com folga na RAM do PSP (64MB)
 find "$C" -type f \( -name "*.h" -o -name "*.c" \) -exec sed -i \
   -e 's/ROM_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/ROM_TRANSLATION_CACHE_SIZE (1024 * 1024 * 2)/g' \
   -e 's/RAM_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/RAM_TRANSLATION_CACHE_SIZE (1024 * 512)/g' \
   -e 's/BIOS_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/BIOS_TRANSLATION_CACHE_SIZE (1024 * 128)/g' {} + 2>/dev/null || true
 
-# Descobre o Makefile correto do TempGBA-libretro (Makefile.libretro ou Makefile)
+# Descobre o Makefile correto do TempGBA-libretro
 MK="Makefile"
 if [ -f "$C/Makefile.libretro" ]; then
   MK="Makefile.libretro"
