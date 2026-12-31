@@ -69,7 +69,6 @@ Uma coletânea nativa de código aberto feita em **C (PSPSDK)** que reúne a tri
    ```text
    PSP/GAME/CastlevaniaAdv/roms/gba_bios.bin
    ```
-   *(A BIOS original é necessária para evitar tela branca após intros de traduções/patches).*
 3. Abra o jogo normalmente pelo menu **Jogo > Memory Stick** no seu PSP (CFW 6.60 / 6.61 PRO, ARK-4, LME ou ME) ou no **PPSSPP**.
 
 ---

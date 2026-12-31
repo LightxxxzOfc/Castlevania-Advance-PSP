@@ -234,6 +234,17 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     rs_step = (uint32_t)(rate * 65536.0 / (double)PSP_AUDIO_FREQ);
     rs_phase = 0; out_count = 0; rs_prev_l = rs_prev_r = 0;
 
+    retro_set_video_refresh(NULL);
+    retro_set_audio_sample(NULL);
+    retro_set_audio_sample_batch(NULL);
+    for (int bf = 0; bf < 300; bf++) {
+        keys_now = (bf > 30 && (bf % 16) < 4) ? (GBA_KEY_START | GBA_KEY_A) : 0;
+        retro_run();
+    }
+    keys_now = 0;
+    retro_set_video_refresh(on_video_refresh);
+    retro_set_audio_sample(on_audio_sample);
+    retro_set_audio_sample_batch(on_audio_batch);
     hal_audio_init();
     trophies_session_start((int)game, ewram, 0x40000, gamepak_rom, (size_t)gamepak_size);
     hal_video_reset_overlays();
