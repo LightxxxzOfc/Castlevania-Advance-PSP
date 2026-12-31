@@ -13,7 +13,7 @@ ASFLAGS = $(CFLAGS)
 
 LIBDIR =
 LIBS = -lpspgu -lpsputility -lpspgum -lpspaudio -lpspctrl -lpsprtc -lpsppower -lpspdebug -lstdc++ -lm
-LDFLAGS = -Wl,--wrap=malloc,--wrap=free
+LDFLAGS = -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free
 
 BUILD_PRX = 1
 PSP_FW_VERSION = 660

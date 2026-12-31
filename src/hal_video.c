@@ -125,7 +125,7 @@ static void gu_draw_bat(int cx, int cy, int s) {
 
 static void prepare_clean_logos(void) {
     if (logos_cleaned) return;
-    const uint32_t* raw[3] = { logo_cotm_tex, logo_hod_tex, logo_aos_tex };
+    const uint32_t* raw[3] = { logo_cotm_tex, logo_aos_tex, logo_hod_tex };
     for (int g = 0; g < 3; g++) {
         for (int i = 0; i < 256 * 128; i++) {
             uint32_t p = raw[g][i];
@@ -146,7 +146,7 @@ static void prepare_clean_logos(void) {
 
 static const uint16_t* get_card_tex(int idx) {
     int m = ((idx % 3) + 3) % 3;
-    return (m == 0) ? card_cotm_tex : ((m == 1) ? card_hod_tex : card_aos_tex);
+    return (m == 0) ? card_cotm_tex : ((m == 1) ? card_aos_tex : card_hod_tex);
 }
 
 static const uint32_t* get_logo_tex(int idx) {
@@ -252,7 +252,7 @@ void hal_video_render_fan_disclaimer(float alpha) {
 void hal_video_render_title(int timer) {
     get_title_frame_ptr(title_cur < 0 ? 0 : title_cur);
     int max_f = (title_ram_frames > 0) ? title_ram_frames : TITLE_FRAME_COUNT;
-    int hold = (max_f > 22) ? (max_f - 20) : (max_f - 1);
+    int hold = (max_f > 32) ? (max_f - 30) : (max_f - 1);
     int frame_idx = (timer * 3) / 10;
     if (frame_idx > hold) frame_idx = hold;
 
@@ -462,9 +462,17 @@ void hal_video_render_trophies(int game, int selected) {
                      st->day, st->month, st->year, st->hour, st->minute, st->second);
             gu_draw_text(56, y + 29, line, 0xFF99CC99);
         } else {
-            gu_draw_text(56, y + 9, "???", 0xFF888890);
-            gu_draw_text(56, y + 23, "???", 0xFF666670);
+            char lnum[24];
+            snprintf(lnum, sizeof(lnum), "#%02d  ???", i + 1);
+            gu_draw_text(56, y + 9, lnum, 0xFF888890);
+            gu_draw_text(56, y + 23, "Trofeu bloqueado", 0xFF666670);
         }
+    }
+    if (n > rows) {
+        int bar_h = 212 * rows / n;
+        int bar_y = 38 + (212 - bar_h) * selected / (n - 1);
+        gu_draw_rect(468, 38, 4, 212, 0xFF2A1620);
+        gu_draw_rect(468, bar_y, 4, bar_h, 0xFF00D7FF);
     }
     gu_draw_text_centered(258, "[CIMA/BAIXO] Navegar   [O/X] Voltar", 0xFFCCCCCC, 1, 1);
 

@@ -15,7 +15,7 @@
 
 PSP_MODULE_INFO("CastlevaniaAdv", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
-PSP_HEAP_SIZE_KB(-2048);
+PSP_HEAP_SIZE_KB(46 * 1024);
 PSP_MAIN_THREAD_STACK_SIZE_KB(512);
 
 static volatile int running = 1;
@@ -73,6 +73,7 @@ int main(int argc, char *argv[]) {
         if (screen_state == SCREEN_WARNING) {
             float alpha = (state_timer < 25) ? (state_timer / 25.0f) : ((state_timer > 215) ? ((240 - state_timer) / 25.0f) : 1.0f);
             hal_video_render_warning(alpha);
+            sceDisplayWaitVblankStart();
             if (++state_timer >= 240 || (pressed & (GBA_KEY_A | GBA_KEY_START))) {
                 screen_state = SCREEN_DISCLAIMER;
                 state_timer = 0;
@@ -80,6 +81,7 @@ int main(int argc, char *argv[]) {
         } else if (screen_state == SCREEN_DISCLAIMER) {
             float alpha = (state_timer < 25) ? (state_timer / 25.0f) : ((state_timer > 305) ? ((330 - state_timer) / 25.0f) : 1.0f);
             hal_video_render_fan_disclaimer(alpha);
+            sceDisplayWaitVblankStart();
             if (++state_timer >= 330 || (pressed & (GBA_KEY_A | GBA_KEY_START))) {
                 screen_state = SCREEN_TITLE;
                 menu_bgm_set_game(3);
