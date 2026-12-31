@@ -1,10 +1,25 @@
 game_name = DRACULA AGB1
+game_code = ACTE
+vender_code = A4
+save_type = sram_32k
+
+game_name = DRACULA AGB1
 game_code = AAME
 vender_code = A4
 save_type = sram_32k
 
 game_name = CASTLEVANIA1
+game_code = ACHE
+vender_code = A4
+save_type = sram_32k
+
+game_name = CASTLEVANIA1
 game_code = ACHP
+vender_code = A4
+save_type = sram_32k
+
+game_name = CASTLEVANIA2
+game_code = A2BE
 vender_code = A4
 save_type = sram_32k
 

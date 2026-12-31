@@ -242,16 +242,6 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     rs_step = (uint32_t)(rate * 65536.0 / (double)PSP_AUDIO_FREQ);
     rs_phase = 0; out_count = 0; rs_prev_l = rs_prev_r = 0;
 
-    if (game != 0) {
-        skip_output = 1;
-        int skip_lim = (game == 1) ? 380 : 540;
-        for (int bf = 0; bf < skip_lim; bf++) {
-            keys_now = (bf > 45 && bf < skip_lim - 40 && (bf % 24) < 4) ? GBA_KEY_START : 0;
-            retro_run();
-        }
-        keys_now = 0;
-        skip_output = 0;
-    }
     hal_audio_init();
     {
         static const char* srm_names[3] = { "cotm.srm", "hod.srm", "aos.srm" };

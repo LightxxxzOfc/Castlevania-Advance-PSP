@@ -516,6 +516,33 @@ void hal_video_render_pause_prompt(int selected_yes) {
     sceGuSwapBuffers();
 }
 
+static uint16_t color_lut5551[65536];
+static int lut_ready = 0;
+
+static void init_vivid_lut(void) {
+    if (lut_ready) return;
+    for (int i = 0; i < 65536; i++) {
+        float r = (i & 0x1F) / 31.0f;
+        float g = ((i >> 5) & 0x1F) / 31.0f;
+        float b = ((i >> 10) & 0x1F) / 31.0f;
+        r = powf(r, 1.16f);
+        g = powf(g, 1.16f);
+        b = powf(b, 1.16f);
+        float lum = 0.299f * r + 0.587f * g + 0.114f * b;
+        r = lum + (r - lum) * 1.18f;
+        g = lum + (g - lum) * 1.18f;
+        b = lum + (b - lum) * 1.18f;
+        r = r < 0.0f ? 0.0f : (r > 0.96f ? 0.96f : r);
+        g = g < 0.0f ? 0.0f : (g > 0.96f ? 0.96f : g);
+        b = b < 0.0f ? 0.0f : (b > 0.96f ? 0.96f : b);
+        uint16_t nr = (uint16_t)(r * 31.0f + 0.5f);
+        uint16_t ng = (uint16_t)(g * 31.0f + 0.5f);
+        uint16_t nb = (uint16_t)(b * 31.0f + 0.5f);
+        color_lut5551[i] = 0x8000u | (nb << 10) | (ng << 5) | nr;
+    }
+    lut_ready = 1;
+}
+
 void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     last_ws = widescreen;
     const void* src_tex = tex_buffer;
@@ -525,7 +552,16 @@ void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
         sceKernelDcacheWritebackRange(tex_buffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
     } else {
         extern void* get_gba_frame_texture(void);
-        src_tex = get_gba_frame_texture();
+        const uint16_t* raw = (const uint16_t*)get_gba_frame_texture();
+        init_vivid_lut();
+        uint16_t* dst = (uint16_t*)tex_buffer;
+        for (int y = 0; y < GBA_HEIGHT; y++) {
+            const uint16_t* srow = raw + y * 256;
+            uint16_t* drow = dst + y * 256;
+            for (int x = 0; x < GBA_WIDTH; x++) drow[x] = color_lut5551[srow[x]];
+        }
+        sceKernelDcacheWritebackRange(tex_buffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
+        src_tex = tex_buffer;
         psm = GU_PSM_5551;
     }
     sceGuStart(GU_DIRECT, gu_list);
