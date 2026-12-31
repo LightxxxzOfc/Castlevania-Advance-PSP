@@ -47,6 +47,7 @@ jobs:
           cp EBOOT.PBP release/PSP/GAME/CastlevaniaAdv/
           cp audio_psp/theme_title.wav audio_psp/theme_awake.wav release/PSP/GAME/CastlevaniaAdv/audio/ 2>/dev/null || true
           cp audio_psp/title_anim.bin release/PSP/GAME/CastlevaniaAdv/audio/ 2>/dev/null || true
+          cp roms_psp/*.gba release/PSP/GAME/CastlevaniaAdv/roms/ 2>/dev/null || true
 
       - name: Upload EBOOT Artifact
         uses: actions/upload-artifact@v4
