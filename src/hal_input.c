@@ -17,7 +17,7 @@ uint16_t hal_input_poll(void) {
     curr_keys = 0;
 
     if (pad.Buttons & PSP_CTRL_CROSS)    curr_keys |= GBA_KEY_A;
-    if (pad.Buttons & PSP_CTRL_SQUARE)   curr_keys |= GBA_KEY_B;
+    if (pad.Buttons & PSP_CTRL_CIRCLE)   curr_keys |= GBA_KEY_B;
     if (pad.Buttons & PSP_CTRL_SELECT)   curr_keys |= GBA_KEY_SELECT;
     if (pad.Buttons & PSP_CTRL_START)    curr_keys |= GBA_KEY_START;
     if (pad.Buttons & PSP_CTRL_RIGHT)    curr_keys |= GBA_KEY_RIGHT;
@@ -33,7 +33,7 @@ uint16_t hal_input_poll(void) {
     if (pad.Ly > 192) curr_keys |= GBA_KEY_DOWN;
 
     if (pad.Buttons & PSP_CTRL_TRIANGLE) curr_keys |= PSP_EXTRA_MENU;
-    if (pad.Buttons & PSP_CTRL_CIRCLE)   curr_keys |= PSP_EXTRA_QUICK_R;
+    if (pad.Buttons & PSP_CTRL_SQUARE)   curr_keys |= PSP_EXTRA_QUICK_R;
 
     return curr_keys;
 }

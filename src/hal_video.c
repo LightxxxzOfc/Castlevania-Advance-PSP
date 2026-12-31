@@ -414,12 +414,13 @@ static void draw_overlays(void) {
     int show_gad = gad_t0 && t - gad_t0 < 2500000ULL;
     int show_ach = ach_t0 && t - ach_t0 < 4000000ULL;
     if (!show_gad && !show_ach) return;
-    sceGuEnable(GU_BLEND);
+    sceGuDisable(GU_BLEND);
+    sceGuDisable(GU_TEXTURE_2D);
     if (show_gad) {
         unsigned int orb = (gad_type == 1) ? 0xFFEE6622 : ((gad_type == 2) ? 0xFF22CCEE :
                            ((gad_type == 3) ? 0xFFDD44CC : 0xFF3333EE));
-        gu_draw_rect(6, 240, 172, 26, 0xCC10101C);
-        gu_draw_rect(6, 240, 172, 2, orb);
+        gu_draw_rect(5, 239, 174, 28, orb);
+        gu_draw_rect(6, 240, 172, 26, 0xFF10101C);
         gu_draw_rect(12, 247, 12, 12, 0xFFFFFFFF);
         gu_draw_rect(14, 249, 8, 8, orb);
         gu_draw_text(30, 250, gad_text, 0xFFFFFFFF);
@@ -430,13 +431,12 @@ static void draw_overlays(void) {
         if (ms < 250) off = (250 - ms) * 290 / 250;
         else if (ms > 3750) off = (ms - 3750) * 290 / 250;
         int x = 190 + off;
-        gu_draw_rect(x, 8, 284, 36, 0xE0141022);
-        gu_draw_rect(x, 8, 284, 2, 0xFF00D7FF);
+        gu_draw_rect(x - 1, 7, 286, 38, 0xFF00D7FF);
+        gu_draw_rect(x, 8, 284, 36, 0xFF141022);
         gu_draw_cup(x + 5, 17, 0xFF00D7FF);
         gu_draw_text(x + 27, 15, ach_title, 0xFF00D7FF);
         gu_draw_text(x + 27, 30, ach_desc, 0xFFFFFFFF);
     }
-    sceGuDisable(GU_BLEND);
 }
 
 void hal_video_render_trophies(int game, int selected) {
@@ -549,15 +549,8 @@ void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     vertices[1].x = x1; vertices[1].y = PSP_SCR_HEIGHT;
     vertices[0].z = 0; vertices[1].z = 0;
 
-    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGB);
-    sceGuColor(0xFFFFFFFF);
-    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, vertices);
-
-    sceGuEnable(GU_BLEND);
-    sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, 0x262626, 0xF2F2F2);
-    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, vertices);
-    sceGuDisable(GU_BLEND);
     sceGuTexFunc(GU_TFX_DECAL, GU_TCC_RGB);
+    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, vertices);
 
     draw_overlays();
     sceGuFinish();
