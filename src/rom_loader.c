@@ -2,6 +2,7 @@
 #include <pspkernel.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <malloc.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -17,24 +18,25 @@ static const char* exact_titles[GAME_COUNT] = {
 static const char* rom_names[GAME_COUNT] = { "cotm.gba", "hod.gba", "aos.gba" };
 static const char* save_rel_paths[GAME_COUNT] = { "saves/cotm.sav", "saves/hod.sav", "saves/aos.sav" };
 
-static SceUID rom_uid = -1;
+static uint8_t* rom_pool = NULL;
 
 int rom_loader_init(void) {
     sceIoMkdir("saves", 0777);
+    rom_pool = (uint8_t*)memalign(64, MAX_GBA_ROM_SIZE);
     return 0;
 }
 
 void rom_loader_shutdown(void) {
     gba_rom_buffer = NULL;
     gba_rom_loaded_size = 0;
-    if (rom_uid >= 0) {
-        sceKernelFreePartitionMemory(rom_uid);
-        rom_uid = -1;
-    }
 }
 
 unsigned rom_loader_free_kb(void) {
-    return (unsigned)(sceKernelTotalFreeMemSize() / 1024);
+    void* b[160]; int n = 0;
+    while (n < 160 && (b[n] = malloc(256 * 1024)) != NULL) n++;
+    unsigned kb = (unsigned)n * 256;
+    while (n > 0) free(b[--n]);
+    return kb;
 }
 
 const char* rom_loader_get_title(GameIndex game) {
@@ -70,10 +72,8 @@ int rom_loader_load(GameIndex game, char* status_msg, size_t msg_len) {
         return -2;
     }
 
-    if (rom_uid < 0) {
-        rom_uid = sceKernelAllocPartitionMemory(PSP_MEMORY_PARTITION_USER, "gba_rom", PSP_SMEM_High, MAX_GBA_ROM_SIZE, NULL);
-    }
-    gba_rom_buffer = (rom_uid >= 0) ? (uint8_t*)sceKernelGetBlockHeadAddr(rom_uid) : NULL;
+    if (!rom_pool) rom_pool = (uint8_t*)memalign(64, MAX_GBA_ROM_SIZE);
+    gba_rom_buffer = rom_pool;
     if (!gba_rom_buffer) {
         sceIoClose(fd);
         snprintf(status_msg, msg_len, "Sem RAM p/ ROM: livre %uKB", rom_loader_free_kb());
