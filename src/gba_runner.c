@@ -2,7 +2,9 @@
 #include "hal_video.h"
 #include "hal_audio.h"
 #include "hal_input.h"
+#include "rom_guard.h"
 #include <pspkernel.h>
+#include <pspdisplay.h>
 #include <stdbool.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -48,15 +50,7 @@ static int current_widescreen = 0;
 static uint16_t frame_conv[GBA_WIDTH * GBA_HEIGHT];
 static uint16_t keys_now = 0;
 static char core_error[64];
-static size_t alloc_failed = 0;
 
-void* memalign_alloc_aligned(size_t size) {
-    void* p = memalign(64, size);
-    if (!p) alloc_failed = size;
-    else memset(p, 0, size);
-    return p;
-}
-void memalign_free(void* ptr) { free(ptr); }
 
 static void core_log(int level, const char* fmt, ...) {
     if (level < 3) return;
@@ -172,7 +166,6 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     hal_video_free_title();
     current_widescreen = *widescreen_flag;
     core_error[0] = 0;
-    alloc_failed = 0;
 
     (void)0;
 
@@ -182,18 +175,27 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     retro_set_audio_sample_batch(on_audio_batch);
     retro_set_input_poll(on_input_poll);
     retro_set_input_state(on_input_state);
-    retro_init();
+    guard_failed = 0;
 
     RetroGameInfo info = { "game.gba", gba_rom_buffer, gba_rom_loaded_size, NULL };
 
-    if (!retro_load_game(&info)) {
-        if (alloc_failed)
-            snprintf(msg, msg_len, "Erro: sem RAM, core pediu %uKB", (unsigned)(alloc_failed / 1024));
+    volatile int ok = 0;
+    if (setjmp(guard_jmp) == 0) {
+        guard_loading = 1;
+        retro_init();
+        ok = retro_load_game(&info);
+    }
+    guard_loading = 0;
+    if (ok && gba_rom_buffer[0xB2] != 0x96) { ok = 0; snprintf(core_error, sizeof(core_error), "core apagou a ROM"); }
+
+    if (!ok) {
+        if (guard_failed)
+            snprintf(msg, msg_len, "Erro: sem RAM, core pediu %uKB", (unsigned)(guard_failed / 1024));
         else if (core_error[0])
             snprintf(msg, msg_len, "Core: %.43s", core_error);
         else
             snprintf(msg, msg_len, "Erro: retro_load_game recusou a ROM");
-        retro_deinit();
+        if (!guard_failed) retro_deinit();
         rom_loader_shutdown();
         return -1;
     }
@@ -249,6 +251,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
                     continue;
                 }
             }
+            sceDisplayWaitVblankStart();
             hal_video_render_pause_prompt(pause_yes);
         }
     }

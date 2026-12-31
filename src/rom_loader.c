@@ -20,7 +20,7 @@ static const char* save_rel_paths[GAME_COUNT] = { "saves/cotm.sav", "saves/hod.s
 
 int rom_loader_init(void) { sceIoMkdir("saves", 0777); return 0; }
 void rom_loader_shutdown(void) {
-    if (gba_rom_buffer) { free(gba_rom_buffer); gba_rom_buffer = NULL; }
+    if (gba_rom_buffer) { void* p = gba_rom_buffer; gba_rom_buffer = NULL; free(p); }
     gba_rom_loaded_size = 0;
 }
 
@@ -56,19 +56,20 @@ int rom_loader_load(GameIndex game, char* status_msg, size_t msg_len) {
         return -2;
     }
 
-    if (gba_rom_buffer) { free(gba_rom_buffer); gba_rom_buffer = NULL; }
-    gba_rom_buffer = (uint8_t*)memalign(64, (size_t)size);
+    if (gba_rom_buffer) { void* p = gba_rom_buffer; gba_rom_buffer = NULL; free(p); }
+    gba_rom_buffer = (uint8_t*)memalign(64, MAX_GBA_ROM_SIZE);
     if (!gba_rom_buffer) {
         sceIoClose(fd);
         snprintf(status_msg, msg_len, "Erro: sem RAM livre (%d KB)", (int)(size / 1024));
         return -4;
     }
 
+    memset(gba_rom_buffer, 0, MAX_GBA_ROM_SIZE);
     int bytes_read = sceIoRead(fd, gba_rom_buffer, (SceSize)size);
     sceIoClose(fd);
 
     if (bytes_read != (int)size || gba_rom_buffer[0xB2] != 0x96) {
-        free(gba_rom_buffer); gba_rom_buffer = NULL;
+        void* p = gba_rom_buffer; gba_rom_buffer = NULL; free(p);
         snprintf(status_msg, msg_len, "Erro: arquivo GBA invalido (%s)", rom_names[game]);
         return -3;
     }

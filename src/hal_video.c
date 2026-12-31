@@ -240,63 +240,7 @@ void hal_video_render_fan_disclaimer(float alpha) {
     sceGuSwapBuffers();
 }
 
-static uint16_t* title_ram_pool = NULL;
-static int title_ram_frames = 0;
-static int title_ram_tried = 0;
-
-static const uint16_t* get_title_frame_ptr(int idx) {
-    if (!title_ram_pool && !title_ram_tried) {
-        title_ram_tried = 1;
-        const char* paths[4] = {
-            "audio/title_anim.bin",
-            "ms0:/PSP/GAME/CastlevaniaAdv/audio/title_anim.bin",
-            "ef0:/PSP/GAME/CastlevaniaAdv/audio/title_anim.bin",
-            "/sdcard/Download/CastlevaniaAdv/audio/title_anim.bin"
-        };
-        SceUID fd = -1;
-        for (int i = 0; i < 4; i++) {
-            fd = sceIoOpen(paths[i], PSP_O_RDONLY, 0777);
-            if (fd >= 0) break;
-        }
-        if (fd >= 0) {
-            SceOff sz = sceIoLseek(fd, 0, PSP_SEEK_END);
-            sceIoLseek(fd, 0, PSP_SEEK_SET);
-            size_t frame_bytes = 320 * 180 * sizeof(uint16_t);
-            if (sz >= (SceOff)frame_bytes) {
-                title_ram_pool = (uint16_t*)memalign(64, (size_t)sz);
-                if (title_ram_pool) {
-                    size_t total = 0;
-                    uint8_t* dst = (uint8_t*)title_ram_pool;
-                    while (total < (size_t)sz) {
-                        int got = sceIoRead(fd, dst + total, (SceSize)((size_t)sz - total));
-                        if (got <= 0) break;
-                        total += (size_t)got;
-                    }
-                    size_t total_px = total / sizeof(uint16_t);
-                    for (size_t p = 0; p < total_px; p++) title_ram_pool[p] |= 0x8000;
-                    title_ram_frames = (int)(total / frame_bytes);
-                    sceKernelDcacheWritebackInvalidateAll();
-                }
-            }
-            sceIoClose(fd);
-        }
-    }
-    if (title_ram_pool && title_ram_frames > 0) {
-        if (idx < 0) idx = 0;
-        if (idx >= title_ram_frames) idx = title_ram_frames - 1;
-        return title_ram_pool + ((size_t)idx * 320 * 180);
-    }
-    return NULL;
-}
-
-void hal_video_free_title(void) {
-    if (title_ram_pool) {
-        free(title_ram_pool);
-        title_ram_pool = NULL;
-    }
-    title_ram_frames = 0;
-    title_ram_tried = 0;
-}
+#include "title_stream.inc"
 
 void hal_video_render_title(int timer) {
     int max_f = (title_ram_frames > 0) ? title_ram_frames : TITLE_FRAME_COUNT;
@@ -321,7 +265,7 @@ void hal_video_render_title(int timer) {
         sceGuTexMode(GU_PSM_5551, 0, 0, 0);
         sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
         sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-        sceGuTexImage(0, 512, 256, 320, frame_ptr);
+        sceGuTexImage(0, 512, 256, 512, frame_ptr);
         sceGuTexFlush();
 
         TexVertex* tv = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
@@ -346,6 +290,7 @@ void hal_video_render_title(int timer) {
 
     sceGuFinish();
     sceGuSync(0, 0);
+    sceDisplayWaitVblankStart();
     sceGuSwapBuffers();
 }
 
@@ -454,6 +399,7 @@ void hal_video_render_pause_prompt(int selected_yes) {
     sceGuEnable(GU_BLEND);
     sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
 
+    draw_last_frame();
     gu_draw_rect(0, 0, 480, 272, 0x9905050A);
     gu_draw_rect(76, 86, 328, 100, 0xF0141020);
     gu_draw_rect(76, 86, 328, 2, 0xFF66CCFF);
@@ -476,6 +422,7 @@ void hal_video_render_pause_prompt(int selected_yes) {
 }
 
 void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
+    last_ws = widescreen;
     for (int y = 0; y < GBA_HEIGHT; y++) {
         memcpy(&tex_buffer[y * 256], &gba_framebuffer[y * GBA_WIDTH], GBA_WIDTH * sizeof(uint16_t));
     }
