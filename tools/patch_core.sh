@@ -46,13 +46,14 @@ fi
 
 # 5. Reduz caches estáticos para caber na RAM do PSP (64MB)
 find "$C" -type f \( -name "*.h" -o -name "*.c" \) -exec sed -i \
-  -e 's/ROM_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/ROM_TRANSLATION_CACHE_SIZE (1024 * 1024 * 2)/g' \
-  -e 's/RAM_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/RAM_TRANSLATION_CACHE_SIZE (1024 * 512)/g' \
+  -e 's/ROM_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/ROM_TRANSLATION_CACHE_SIZE (1024 * 1024 * 6)/g' \
+  -e 's/RAM_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/RAM_TRANSLATION_CACHE_SIZE (1024 * 1024 * 1)/g' \
   -e 's/BIOS_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/BIOS_TRANSLATION_CACHE_SIZE (1024 * 128)/g' {} + 2>/dev/null || true
 
 sed -i 's/CFLAGS *+=/CFLAGS += -fcommon -D_GNU_SOURCE -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion /g' "$C/Makefile"
 
 
 echo "void* get_gba_frame_texture(void) { return (void*)GBA_FRAME_TEXTURE; }" >> "$C/libretro.c"
+sed -i "s/0x20000/0x40000/g" "$C/libretro.c"
 make -C "$C" -f Makefile platform=psp1 clean || true
 make -C "$C" -f Makefile platform=psp1 -j$(nproc) STATIC_LINKING=1
