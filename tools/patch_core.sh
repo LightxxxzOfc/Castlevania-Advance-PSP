@@ -69,5 +69,13 @@ if [ -f "$C/memory.c" ]; then
 fi
 
 
+
+# 8. Corrige buffer overflow na stack em video.c (WIN0/WIN1 invertida com x2 > 240 no Harmony of Dissonance)
+if [ -f "$C/video.c" ]; then
+  sed -i 's/u32 ALIGN_DATA screen_buffer\[240\];/u32 ALIGN_DATA screen_buffer[512];/g' "$C/video.c"
+  sed -i 's/window_##window_number##_enable = (winin >> (window_number << 3)) & 0x3F;/window_##window_number##_enable = (winin >> (window_number << 3)) \& 0x3F; if (window_##window_number##_x1 > 240) window_##window_number##_x1 = 240; if (window_##window_number##_x2 > 240) window_##window_number##_x2 = 240;/g' "$C/video.c"
+  sed -i 's/u32 layer_order_pos = 0;/u32 layer_order_pos = 0; if (end > 240) end = 240; if (start >= end) return;/g' "$C/video.c"
+fi
+
 make -C "$C" -f Makefile platform=psp1 clean || true
 make -C "$C" -f Makefile platform=psp1 -j$(nproc) STATIC_LINKING=1
