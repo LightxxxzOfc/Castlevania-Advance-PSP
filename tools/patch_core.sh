@@ -52,5 +52,7 @@ find "$C" -type f \( -name "*.h" -o -name "*.c" \) -exec sed -i \
 
 sed -i 's/CFLAGS *+=/CFLAGS += -fcommon -D_GNU_SOURCE -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion /g' "$C/Makefile"
 
+
+echo "void* get_gba_frame_texture(void) { return (void*)GBA_FRAME_TEXTURE; }" >> "$C/libretro.c"
 make -C "$C" -f Makefile platform=psp1 clean || true
 make -C "$C" -f Makefile platform=psp1 -j$(nproc) STATIC_LINKING=1

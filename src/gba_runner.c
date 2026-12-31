@@ -269,6 +269,3 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     hal_audio_shutdown();
     return 0;
 }
-
-#include "common.h"
-void* get_gba_frame_texture(void) { return (void*)GBA_FRAME_TEXTURE; }
