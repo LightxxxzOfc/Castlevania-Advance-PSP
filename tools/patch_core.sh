@@ -55,5 +55,12 @@ sed -i 's/CFLAGS *+=/CFLAGS += -fcommon -D_GNU_SOURCE -Wno-implicit-function-dec
 
 echo "void* get_gba_frame_texture(void) { return (void*)GBA_FRAME_TEXTURE; }" >> "$C/libretro.c"
 sed -i "s/0x20000/0x40000/g" "$C/libretro.c"
+
+# 6. Protege READ_RAM e READ_GAMEPAK contra dereferencia de ponteiro NULL (corrige crash HoD em 0x000006b6)
+if [ -f "$C/memory.c" ]; then
+  sed -i 's/read_ram_block = memory_map_read\[read_ram_region\];/read_ram_block = memory_map_read[read_ram_region]; if (!read_ram_block) return 0;/g' "$C/memory.c"
+  sed -i 's/return ADDRESS##type(read_rom_block, address & 0x7FFF);/if (!read_rom_block) return 0; return ADDRESS##type(read_rom_block, address \& 0x7FFF);/g' "$C/memory.c"
+fi
+
 make -C "$C" -f Makefile platform=psp1 clean || true
 make -C "$C" -f Makefile platform=psp1 -j$(nproc) STATIC_LINKING=1
