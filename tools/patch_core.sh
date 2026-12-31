@@ -1,18 +1,25 @@
 #!/bin/sh
 set -e
 C="${1:-core_gba}"
-sed -i 's/\r$//' "$C"/*.c "$C"/*.h "$C"/mips/*.S "$C"/mips/*.h 2>/dev/null || true
+find "$C" -type f \( -name "*.c" -o -name "*.h" -o -name "*.S" \) -exec sed -i 's/\r$//' {} + 2>/dev/null || true
 
+# Garante libretro.h na raiz do core
 H=$(find "$C" -name "libretro.h" | head -n 1)
 if [ -n "$H" ] && [ "$H" != "$C/libretro.h" ]; then
   cp "$H" "$C/libretro.h"
-elif [ -z "$H" ]; then
-  wget -qO "$C/libretro.h" https://githubusercontent.com
 fi
 
-sed -i 's|#include "x86/x86_emit.h"|#include "mips/mips_emit.h"|g' "$C/cpu_threaded.c"
+# Ajusta includes do MIPS Dynarec caso necessário
+if [ -f "$C/cpu_threaded.c" ]; then
+  sed -i 's|#include "x86/x86_emit.h"|#include "mips/mips_emit.h"|g' "$C/cpu_threaded.c"
+fi
 
-# Reduz buffers estaticos de ROM/translation cache do gpSP de 32MB para caber na RAM do PSP
-sed -i 's/ROM_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/ROM_TRANSLATION_CACHE_SIZE (1024 * 1024 * 2)/g' "$C"/*.h "$C"/*.c 2>/dev/null || true
-sed -i 's/RAM_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/RAM_TRANSLATION_CACHE_SIZE (1024 * 512)/g' "$C"/*.h "$C"/*.c 2>/dev/null || true
-sed -i 's/BIOS_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/BIOS_TRANSLATION_CACHE_SIZE (1024 * 128)/g' "$C"/*.h "$C"/*.c 2>/dev/null || true
+# Reduz caches estáticos gigantes para caber com folga na RAM do PSP (64MB)
+find "$C" -type f \( -name "*.h" -o -name "*.c" \) -exec sed -i \
+  -e 's/ROM_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/ROM_TRANSLATION_CACHE_SIZE (1024 * 1024 * 2)/g' \
+  -e 's/RAM_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/RAM_TRANSLATION_CACHE_SIZE (1024 * 512)/g' \
+  -e 's/BIOS_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/BIOS_TRANSLATION_CACHE_SIZE (1024 * 128)/g' {} + 2>/dev/null || true
+
+# Compila o núcleo TempGBA-libretro como biblioteca estática (libretro_tempgba.a) usando o Makefile.libretro oficial dele
+make -C "$C" -f Makefile.libretro platform=psp clean || true
+make -C "$C" -f Makefile.libretro platform=psp -j$(nproc) STATIC_LINKING=1

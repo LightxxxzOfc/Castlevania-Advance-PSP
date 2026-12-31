@@ -195,6 +195,14 @@ void hal_video_init(void) {
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
     sceGuEnable(GU_TEXTURE_2D);
     sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+    sceGuClearColor(0xFF000000);
+    sceGuClear(GU_COLOR_BUFFER_BIT);
+    sceGuFinish();
+    sceGuSync(0, 0);
+    sceGuSwapBuffers();
+    sceGuStart(GU_DIRECT, gu_list);
+    sceGuClearColor(0xFF000000);
+    sceGuClear(GU_COLOR_BUFFER_BIT);
     sceGuFinish();
     sceGuSync(0, 0);
     sceDisplayWaitVblankStart();

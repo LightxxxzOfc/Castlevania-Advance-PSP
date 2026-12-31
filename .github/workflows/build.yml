@@ -15,14 +15,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Fetch gpSP MIPS Dynarec core
+      - name: Fetch TempGBA Libretro core
         uses: actions/checkout@v4
         with:
-          repository: libretro/gpsp
+          repository: libretro/TempGBA-libretro
           submodules: recursive
           path: core_gba
 
-      - name: Patch gpSP core for PSP
+      - name: Patch TempGBA core for PSP
         run: sh tools/patch_core.sh core_gba
 
       - name: Build EBOOT.PBP
