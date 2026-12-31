@@ -1,5 +1,6 @@
 #include <pspkernel.h>
 #include <psppower.h>
+#include <pspdisplay.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -125,6 +126,7 @@ int main(int argc, char *argv[]) {
             }
             slide_offset = (slide_offset > 0.01f || slide_offset < -0.01f) ? (slide_offset * 0.72f) : 0.0f;
             hal_video_render_menu(selected_game, slide_offset, widescreen, status_msg);
+            sceDisplayWaitVblankStart();
         }
     }
 

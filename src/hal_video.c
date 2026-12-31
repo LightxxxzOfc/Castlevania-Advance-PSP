@@ -126,7 +126,7 @@ static void prepare_clean_logos(void) {
             uint32_t r = p & 0xFF;
             uint32_t gr = (p >> 8) & 0xFF;
             uint32_t b = (p >> 16) & 0xFF;
-            if (a < 0x40 || (r < 22 && gr < 22 && b < 22)) {
+            if (a < 0x80 || (r < 32 && gr < 32 && b < 32)) {
                 clean_logos[g][i] = 0x00000000;
             } else {
                 clean_logos[g][i] = 0xFF000000 | (b << 16) | (gr << 8) | r;
@@ -145,7 +145,7 @@ static const uint16_t* get_card_tex(int idx) {
 static const uint32_t* get_logo_tex(int idx) {
     prepare_clean_logos();
     int m = ((idx % 3) + 3) % 3;
-    return clean_logos[m];
+    return (const uint32_t*)(0x40000000 | (uintptr_t)clean_logos[m]);
 }
 
 static void draw_game_card(int game_idx, int center_x, int center_y, int w, int h, int is_center) {
@@ -272,8 +272,10 @@ static const uint16_t* get_title_frame_ptr(int idx) {
                         if (got <= 0) break;
                         total += (size_t)got;
                     }
+                    size_t total_px = total / sizeof(uint16_t);
+                    for (size_t p = 0; p < total_px; p++) title_ram_pool[p] |= 0x8000;
                     title_ram_frames = (int)(total / frame_bytes);
-                    sceKernelDcacheWritebackRange(title_ram_pool, total);
+                    sceKernelDcacheWritebackInvalidateAll();
                 }
             }
             sceIoClose(fd);
@@ -282,7 +284,7 @@ static const uint16_t* get_title_frame_ptr(int idx) {
     if (title_ram_pool && title_ram_frames > 0) {
         if (idx < 0) idx = 0;
         if (idx >= title_ram_frames) idx = title_ram_frames - 1;
-        return title_ram_pool + ((size_t)idx * 256 * 144);
+        return (const uint16_t*)(0x40000000 | (uintptr_t)(title_ram_pool + ((size_t)idx * 256 * 144)));
     }
     return NULL;
 }

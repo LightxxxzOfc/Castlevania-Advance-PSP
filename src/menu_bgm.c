@@ -187,7 +187,8 @@ static int output_thread(SceSize args, void* argp) {
         int16_t* out = mix_buf[idx];
         memset(out, 0, BGM_SAMPLES * 4);
         if (bgm_playing) {
-            int has = (ring_head != ring_tail);
+            int buffered = (int)(ring_head - ring_tail);
+            int has = (vol == 0) ? (buffered >= 16) : (buffered > 0);
             if (bgm_want) { if (has && vol < 256) { vol += 16; if (vol > 256) vol = 256; } }
             else { vol -= 32; if (vol < 0) vol = 0; }
             if (has) {
