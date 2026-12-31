@@ -124,9 +124,10 @@ static bool on_environment(unsigned cmd, void* data) {
     switch (cmd) {
         case 15: {
             struct { const char* key; const char* value; } *v = data;
-            if (v->key && !strcmp(v->key, "vbanext_frameskip")) { v->value = "1"; return true; }
+            if (v->key && !strcmp(v->key, "vbanext_frameskip")) { v->value = "2"; return true; }
             return false;
         }
+        case 16: *(bool*)data = false; return true;
         case 3:  *(bool*)data = true; return true;
         case 10: return true;
         case 9:
@@ -213,7 +214,7 @@ int gba_runner_start(GameIndex game, int* widescreen_flag, volatile int* app_run
     while (*app_running) {
         if (!paused) {
             retro_run();
-            trophies_frame();
+            static int tf = 0; if ((++tf & 3) == 0) trophies_frame();
             uint16_t just = keys_now & ~last_keys;
             last_keys = keys_now;
 

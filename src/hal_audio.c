@@ -3,7 +3,7 @@
 #include <pspaudio.h>
 #include <string.h>
 
-#define NBUF 4
+#define NBUF 8
 static int16_t __attribute__((aligned(64))) q[NBUF][AUDIO_BUFFER_SAMPLES * 2];
 static int16_t __attribute__((aligned(64))) out[2][AUDIO_BUFFER_SAMPLES * 2];
 static volatile unsigned head, tail;
@@ -32,7 +32,7 @@ void hal_audio_init(void) {
 
 void hal_audio_push_samples(const int16_t* s, int n) {
     if (th < 0 || !s) return;
-    while (head - tail >= NBUF && run) sceKernelDelayThread(1000);
+    while (head - tail >= NBUF && run) sceKernelDelayThread(200);
     if (n > AUDIO_BUFFER_SAMPLES) n = AUDIO_BUFFER_SAMPLES;
     int16_t* d = q[head % NBUF];
     memset(d, 0, sizeof(q[0]));
