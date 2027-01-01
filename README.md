@@ -75,4 +75,4 @@ Uma coletânea nativa de código aberto feita em **C (PSPSDK)** que reúne a tri
 
 ## 🚧 Status da Versão (v1.0.0)
 
-Esta é a **primeira versão pública estável (`v1.0.0`)**. Embora os três jogos tenham sido testados e estejam jogáveis do início ao fim, **pequenos bugs ainda podem ocorrer** dependendo do modelo do console ou firmware. Caso encontre algum problema, abra uma *Issue* detalhando o ocorrido.
+Esta é a **primeira versão pública estável (`v1.0.0`)**. Embora os três jogos tenham sido testados e estejam jogáveis do início ao fim, **bugs (pequenos ou grandes) ainda podem ocorrer** dependendo do modelo do console ou firmware. Caso encontre algum problema, abra uma *Issue* detalhando o ocorrido.
