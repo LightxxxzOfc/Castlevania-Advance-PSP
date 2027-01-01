@@ -54,7 +54,7 @@ Uma coletânea nativa de código aberto feita em **C (PSPSDK)** que reúne a tri
 | **○ (Círculo)** | Botão **B** (Atacar) |
 | **L / R** | Gatilhos **L / R** (Habilidades / Dash) |
 | **START / SELECT** | Start / Select (Mapa / Menu do jogo) |
-| **△ (Triângulo)** | Abre o Menu Rápido do Port (Save State / Load State / Troféus / Sair) |
+| **START + SELECT** | Abre o menu de pausa perguntando se deseja voltar ao **Menu Carrossel** |
 
 ---
 
@@ -65,7 +65,7 @@ Uma coletânea nativa de código aberto feita em **C (PSPSDK)** que reúne a tri
    ms0:/PSP/GAME/CastlevaniaAdv/
    ```
    *(No **PSP Go**, utilize `ef0:/PSP/GAME/CastlevaniaAdv/`).*
-2. **Obrigatório — BIOS do GBA:** Baixe a BIOS original do Game Boy Advance (`16 KB`), renomeie exatamente para **`gba_bios.bin`** e coloque dentro da pasta `roms`:
+2. **Opcional — BIOS original do GBA:** O port já conta com uma **BIOS open-source embutida** no `EBOOT.PBP`, então funciona direto sem precisar adicionar nada. Caso queira ver a animação clássica de boot do GBA, basta colocar a BIOS original (`16 KB`) renomeada como **`gba_bios.bin`** dentro de `roms`:
    ```text
    PSP/GAME/CastlevaniaAdv/roms/gba_bios.bin
    ```
@@ -75,4 +75,4 @@ Uma coletânea nativa de código aberto feita em **C (PSPSDK)** que reúne a tri
 
 ## 🚧 Status da Versão (v1.0.0)
 
-Esta é a **primeira versão pública estável (`v1.0.0`)**. Embora os três jogos tenham sido testados e estejam jogáveis do início ao fim, **pequenos bugs ainda podem ocorrer** dependendo do modelo do console, firmware ou traduções aplicadas às ROMs. Caso encontre algum problema, abra uma *Issue* detalhando o ocorrido.
+Esta é a **primeira versão pública estável (`v1.0.0`)**. Embora os três jogos tenham sido testados e estejam jogáveis do início ao fim, **pequenos bugs ainda podem ocorrer** dependendo do modelo do console ou firmware. Caso encontre algum problema, abra uma *Issue* detalhando o ocorrido.
