@@ -545,38 +545,47 @@ static void init_vivid_lut(void) {
 
 void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     last_ws = widescreen;
-    const void* src_tex = tex_buffer;
+    /* Usa VRAM livre apos os dois framebuffers de 32-bit (0x44000000 + 2 * 512 * 272 * 4 = 0x44110000) */
+    uint16_t* vram_tex = (uint16_t*)0x44110000;
     int psm = GU_PSM_5650;
     if (gba_framebuffer) {
-        memcpy(tex_buffer, gba_framebuffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
-        sceKernelDcacheWritebackRange(tex_buffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
+        const uint32_t* s32 = (const uint32_t*)gba_framebuffer;
+        uint32_t* d32 = (uint32_t*)vram_tex;
+        int words = (256 * GBA_HEIGHT) / 2;
+        for (int i = 0; i < words; i++) d32[i] = s32[i];
     } else {
         extern void* get_gba_frame_texture(void);
         const uint16_t* raw = (const uint16_t*)get_gba_frame_texture();
         init_vivid_lut();
-        uint16_t* dst = (uint16_t*)tex_buffer;
+        const uint16_t* lut = color_lut5551;
         for (int y = 0; y < GBA_HEIGHT; y++) {
-            const uint16_t* srow = raw + y * 256;
-            uint16_t* drow = dst + y * 256;
-            for (int x = 0; x < GBA_WIDTH; x++) drow[x] = color_lut5551[srow[x]];
+            const uint16_t* srow = raw + (y << 8);
+            uint32_t* drow32 = (uint32_t*)(vram_tex + (y << 8));
+            for (int x = 0; x < GBA_WIDTH; x += 4) {
+                drow32[x >> 1]       = (uint32_t)lut[srow[x]]     | ((uint32_t)lut[srow[x + 1]] << 16);
+                drow32[(x >> 1) + 1] = (uint32_t)lut[srow[x + 2]] | ((uint32_t)lut[srow[x + 3]] << 16);
+            }
         }
-        sceKernelDcacheWritebackRange(tex_buffer, 256 * GBA_HEIGHT * sizeof(uint16_t));
-        src_tex = tex_buffer;
         psm = GU_PSM_5551;
     }
-    sceGuStart(GU_DIRECT, gu_list);
-    sceGuClearColor(0xFF000000);
-    sceGuClear(GU_COLOR_BUFFER_BIT);
-    sceGuDisable(GU_ALPHA_TEST);
-    sceGuDisable(GU_BLEND);
-    sceGuTexMode(psm, 0, 0, 0);
-    sceGuTexFunc(GU_TFX_DECAL, GU_TCC_RGB);
-    sceGuTexFilter(GU_NEAREST, GU_NEAREST);
-    sceGuTexImage(0, 256, 256, 256, src_tex);
-    sceGuTexFlush();
 
     int x0 = widescreen ? 12 : 48;
     int x1 = widescreen ? 468 : 432;
+
+    sceGuStart(GU_DIRECT, gu_list);
+    sceGuDisable(GU_ALPHA_TEST);
+    sceGuDisable(GU_BLEND);
+    sceGuDisable(GU_TEXTURE_2D);
+    /* Limpa apenas as bordas laterais pretas em vez de gastar banda limpando os 480x272 pixels */
+    gu_draw_rect(0, 0, x0, PSP_SCR_HEIGHT, 0xFF000000);
+    gu_draw_rect(x1, 0, PSP_SCR_WIDTH - x1, PSP_SCR_HEIGHT, 0xFF000000);
+
+    sceGuEnable(GU_TEXTURE_2D);
+    sceGuTexMode(psm, 0, 0, 0);
+    sceGuTexFunc(GU_TFX_DECAL, GU_TCC_RGB);
+    sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+    sceGuTexImage(0, 256, 256, 256, vram_tex);
+    sceGuTexFlush();
 
     TexVertex* vertices = (TexVertex*)sceGuGetMemory(2 * sizeof(TexVertex));
     vertices[0].u = 0; vertices[0].v = 0;
@@ -585,11 +594,11 @@ void hal_video_render_frame(const uint16_t* gba_framebuffer, int widescreen) {
     vertices[1].x = x1; vertices[1].y = PSP_SCR_HEIGHT;
     vertices[0].z = 0; vertices[1].z = 0;
 
-    sceGuTexFunc(GU_TFX_DECAL, GU_TCC_RGB);
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, vertices);
 
     draw_overlays();
     sceGuFinish();
+    sceGuSync(0, 0);
     sceGuSwapBuffers();
 }
 

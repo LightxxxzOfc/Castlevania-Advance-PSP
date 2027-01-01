@@ -50,7 +50,7 @@ find "$C" -type f \( -name "*.h" -o -name "*.c" \) -exec sed -i \
   -e 's/RAM_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/RAM_TRANSLATION_CACHE_SIZE (1024 * 512)/g' \
   -e 's/BIOS_TRANSLATION_CACHE_SIZE *(1024 \* 1024 \* [0-9]*)/BIOS_TRANSLATION_CACHE_SIZE (1024 * 64)/g' {} + 2>/dev/null || true
 
-sed -i 's/CFLAGS *+=/CFLAGS += -fcommon -D_GNU_SOURCE -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion -O2 -fno-fast-math -fno-omit-frame-pointer -fno-strict-aliasing /g' "$C/Makefile"
+sed -i 's/CFLAGS *+=/CFLAGS += -fcommon -D_GNU_SOURCE -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion -O3 -ffast-math -fno-omit-frame-pointer -fno-strict-aliasing /g' "$C/Makefile"
 
 
 echo "void* get_gba_frame_texture(void) { return (void*)GBA_FRAME_TEXTURE; }" >> "$C/libretro.c"
